@@ -159,6 +159,15 @@ int te_init_meas_a_double_cut_double(EPI * epi, TREC_MEAS * tm, TREC_EVAL * eval
         append_double(tm->name, cutoffs[i]), 0.0};
         if (NULL == eval->values[eval->num_values + i].name)
             return (UNDEF);
+        if (i > 0 &&
+            0 == strcmp(eval->values[eval->num_values + i - 1].name,
+                        eval->values[eval->num_values + i].name)) {
+            fprintf(stderr,
+                    "trec_eval: cutoffs %g and %g both give the name '%s'\n",
+                    cutoffs[i - 1], cutoffs[i],
+                    eval->values[eval->num_values + i].name);
+            return (UNDEF);
+        }
     }
 
     /* Set location of value of measure, and increment space used for values */
@@ -248,6 +257,16 @@ int te_init_meas_s_double_p_pair(EPI * epi, TREC_MEAS * tm, TREC_EVAL * eval)
     if (NULL == eval->values[eval->num_values].name)
         return (UNDEF);
     eval->num_values++;
+    return (1);
+}
+
+/* Measure is a single double with paired rel_level=gain params */
+int te_init_meas_s_double_p_gains(EPI * epi, TREC_MEAS * tm, TREC_EVAL * eval)
+{
+    if (UNDEF == te_init_meas_s_double_p_pair(epi, tm, eval))
+        return (UNDEF);
+    if (UNDEF == validate_gain_params(tm->meas_params, 0, 1))
+        return (UNDEF);
     return (1);
 }
 
@@ -500,7 +519,13 @@ static int get_param_pairs(PARAMS * params, char *param_string)
 
 static int comp_long(const void *ptr1, const void *ptr2)
 {
-    return (*((long *) ptr1) - *((long *) ptr2));
+    long v1 = *(const long *) ptr1;
+    long v2 = *(const long *) ptr2;
+    if (v1 < v2)
+        return (-1);
+    if (v1 > v2)
+        return (1);
+    return (0);
 }
 
 static int comp_double(const void *ptr1, const void *ptr2)
@@ -524,11 +549,13 @@ static char *append_long(char *name, long value)
 
 static char *append_double(char *name, double value)
 {
-    long length_required = strlen(name) + 8 + 2;
+    int needed = snprintf(NULL, 0, "%s_%3.2f", name, value);
     char *full_name;
-    if (NULL == (full_name = Malloc(length_required, char)))
-         return (NULL);
-    snprintf(full_name, length_required, "%s_%3.2f", name, value);
+    if (needed < 0)
+        return (NULL);
+    if (NULL == (full_name = Malloc((long) needed + 1, char)))
+        return (NULL);
+    snprintf(full_name, (size_t) needed + 1, "%s_%3.2f", name, value);
     return (full_name);
 }
 

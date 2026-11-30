@@ -5,12 +5,15 @@
    research, non-commercial purposes. 
 */
 
+#include <math.h>
 #include "common.h"
 #include "sysfunc.h"
 #include "trec_eval.h"
 #include "functions.h"
 #include "trec_format.h"
 
+static int
+te_init_Rprec_mult_avgjg(EPI * epi, TREC_MEAS * tm, TREC_EVAL * eval);
 static int
 te_calc_Rprec_mult_avgjg(const EPI * epi, const REL_INFO * rel_info,
                          const RESULTS * results, const TREC_MEAS * tm,
@@ -36,7 +39,7 @@ TREC_MEAS te_meas_Rprec_mult_avgjg = { "Rprec_mult_avgjg",
     of a user), then the measure is averaged over those jgs.\n\
     Default param: \n\
     trec_eval -m Rprec_mult_avgjg.0.2,0.4,0.6,0.8,1.0,1.2,1.4,1.6,1.8,2.0  ...\n",
-    te_init_meas_a_double_cut_double,
+    te_init_Rprec_mult_avgjg,
     te_calc_Rprec_mult_avgjg,
     te_acc_meas_a_cut,
     te_calc_avg_meas_a_cut,
@@ -46,12 +49,33 @@ TREC_MEAS te_meas_Rprec_mult_avgjg = { "Rprec_mult_avgjg",
 };
 
 static int
+te_init_Rprec_mult_avgjg(EPI * epi, TREC_MEAS * tm, TREC_EVAL * eval)
+{
+    double *cutoffs;
+    long i;
+
+    if (UNDEF == te_init_meas_a_double_cut_double(epi, tm, eval))
+        return (UNDEF);
+
+    cutoffs = (double *) tm->meas_params->param_values;
+    for (i = 0; i < tm->meas_params->num_params; i++) {
+        if (cutoffs[i] <= 0.0) {
+            fprintf(stderr,
+                    "trec_eval: Rprec_mult_avgjg cutoff %g must be greater than 0\n",
+                    cutoffs[i]);
+            return (UNDEF);
+        }
+    }
+    return (1);
+}
+
+static int
 te_calc_Rprec_mult_avgjg(const EPI * epi, const REL_INFO * rel_info,
                          const RESULTS * results, const TREC_MEAS * tm,
                          TREC_EVAL * eval)
 {
     double *cutoff_percents = (double *) tm->meas_params->param_values;
-    long *cutoffs;              /* cutoffs expressed in num ret docs instead of percents */
+    double *cutoffs;            /* cutoffs expressed in num ret docs instead of percents */
     long current_cut;           /* current index into cutoffs */
     RES_RELS_JG rr;
     long rel_so_far;
@@ -63,21 +87,21 @@ te_calc_Rprec_mult_avgjg(const EPI * epi, const REL_INFO * rel_info,
 
     /* Need to translate percentage of rels as given in the measure params, to
        an actual cutoff number of docs. */
-    if (NULL == (cutoffs = Malloc(tm->meas_params->num_params, long)))
+    if (NULL == (cutoffs = Malloc(tm->meas_params->num_params, double)))
          return (UNDEF);
 
     for (jg = 0; jg < rr.num_jgs; jg++) {
         for (i = 0; i < tm->meas_params->num_params; i++)
-            cutoffs[i] = (long) (cutoff_percents[i]
-                                 * rr.jgs[jg].num_rel + 0.9);
+            cutoffs[i] = trunc(cutoff_percents[i]
+                               * rr.jgs[jg].num_rel + 0.9);
         precis = rr.jgs[jg].num_ret ?
             (double) rr.jgs[jg].num_rel_ret / (double) rr.jgs[jg].num_ret : 0.0;
         int_precis = precis;
 
         current_cut = tm->meas_params->num_params - 1;
-        while (current_cut >= 0 && cutoffs[current_cut] > rr.jgs[jg].num_ret) {
+        while (current_cut >= 0 && cutoffs[current_cut] > (double) rr.jgs[jg].num_ret) {
             eval->values[tm->eval_index + current_cut].value +=
-                (double) rr.jgs[jg].num_rel_ret / (double) cutoffs[current_cut];
+                (double) rr.jgs[jg].num_rel_ret / cutoffs[current_cut];
             current_cut--;
         }
 
@@ -87,7 +111,7 @@ te_calc_Rprec_mult_avgjg(const EPI * epi, const REL_INFO * rel_info,
             precis = (double) rel_so_far / (double) i;
             if (int_precis < precis)
                 int_precis = precis;
-            while (current_cut >= 0 && i == cutoffs[current_cut]) {
+            while (current_cut >= 0 && (double) i == cutoffs[current_cut]) {
                 eval->values[tm->eval_index + current_cut].value += precis;
                 current_cut--;
             }

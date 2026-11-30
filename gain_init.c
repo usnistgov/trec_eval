@@ -27,7 +27,7 @@ static int valid_int(const char *str)
     // Check for non-digit chars in the rest of the stirng.
     //
     while (*str) {
-        if (!isdigit(*str))
+        if (!isdigit((unsigned char) *str))
             return 0;
         else
             ++str;
@@ -36,13 +36,95 @@ static int valid_int(const char *str)
     return 1;
 }
 
+static int parse_rel_level(const char *str, long *level)
+{
+    int error = 0;
+
+    if (!valid_int(str))
+        return (0);
+    *level = str_to_long(str, &error);
+    if (error) {
+        fprintf(stderr, "trec_eval: Unusable relevance level '%s'\n", str);
+        return (UNDEF);
+    }
+    return (1);
+}
+
+int validate_gain_params(const PARAMS * params, int allow_p, int allow_gains)
+{
+    DOUBLE_PARAM_PAIR *pairs;
+    long num_pairs;
+    long *levels = NULL;
+    long num_levels = 0;
+    int seen_p = 0;
+    long i, j;
+
+    if (!params || params->num_params == 0)
+        return (1);
+
+    pairs = (DOUBLE_PARAM_PAIR *) params->param_values;
+    num_pairs = params->num_params;
+
+    if (allow_gains) {
+        if (NULL == (levels = Malloc(num_pairs, long)))
+            return (UNDEF);
+    }
+
+    for (i = 0; i < num_pairs; i++) {
+        long level;
+        int rc;
+
+        if (allow_p && 0 == strcmp(pairs[i].name, "p")) {
+            if (seen_p) {
+                fprintf(stderr, "trec_eval: duplicate parameter 'p'\n");
+                Free(levels);
+                return (UNDEF);
+            }
+            if (pairs[i].value < 0.0 || pairs[i].value >= 1.0) {
+                fprintf(stderr,
+                        "trec_eval: parameter 'p' value %g out of range [0, 1)\n",
+                        pairs[i].value);
+                Free(levels);
+                return (UNDEF);
+            }
+            seen_p = 1;
+            continue;
+        }
+        if (allow_gains) {
+            rc = parse_rel_level(pairs[i].name, &level);
+            if (rc == UNDEF) {
+                Free(levels);
+                return (UNDEF);
+            }
+            if (rc == 1) {
+                for (j = 0; j < num_levels; j++) {
+                    if (levels[j] == level) {
+                        fprintf(stderr,
+                                "trec_eval: duplicate relevance level '%s'\n",
+                                pairs[i].name);
+                        Free(levels);
+                        return (UNDEF);
+                    }
+                }
+                levels[num_levels++] = level;
+                continue;
+            }
+        }
+        fprintf(stderr, "trec_eval: Unknown parameter '%s'\n", pairs[i].name);
+        Free(levels);
+        return (UNDEF);
+    }
+
+    Free(levels);
+    return (1);
+}
+
 int setup_gains(const TREC_MEAS * tm, const RES_RELS * res_rels, GAINS * gains)
 {
     DOUBLE_PARAM_PAIR *pairs = NULL;
     long num_pairs = 0;
     long i, j;
     long num_gains;
-    int error = 0;
 
     if (tm->meas_params) {
         pairs = (DOUBLE_PARAM_PAIR *) tm->meas_params->param_values;
@@ -54,15 +136,20 @@ int setup_gains(const TREC_MEAS * tm, const RES_RELS * res_rels, GAINS * gains)
         return (UNDEF);
     num_gains = 0;
     for (i = 0; i < num_pairs; i++) {
-        if (!valid_int(pairs[i].name))
+        long level;
+        int rc;
+
+        if (0 == strcmp(pairs[i].name, "p"))
             continue;
-        gains->rel_gains[num_gains].rel_level = str_to_long(pairs[i].name, &error);
-        if (error) {
-            fprintf(stderr, "trec_eval: Unusable relevance level '%s'\n",
-                    pairs[i].name);
+        rc = parse_rel_level(pairs[i].name, &level);
+        if (rc != 1) {
+            if (rc == 0)
+                fprintf(stderr, "trec_eval: Unknown parameter '%s'\n",
+                        pairs[i].name);
             Free(gains->rel_gains);
             return (UNDEF);
         }
+        gains->rel_gains[num_gains].rel_level = level;
         gains->rel_gains[num_gains].gain = (double) pairs[i].value;
         gains->rel_gains[num_gains].num_at_level = 0;
         num_gains++;

@@ -21,6 +21,7 @@ int te_get_zscores(const EPI * epi, const char *zscores_file,
 int te_get_zscores_cleanup();
 int te_convert_to_zscore(const ALL_ZSCORES * all_zscores, TREC_EVAL * q_eval);
 /* Functions for dealing with gain values, defined in gain_init.c */
+int validate_gain_params(const PARAMS * params, int allow_p, int allow_gains);
 int setup_gains(const TREC_MEAS * tm, const RES_RELS * res_rels, GAINS * gains);
 double get_gain(const long rel_level, const GAINS * gains);
 int comp_rel_gain(const void * ptr1, const void * ptr2);
@@ -46,6 +47,8 @@ int te_init_meas_a_double_cut_double(EPI * epi, TREC_MEAS * tm, TREC_EVAL * eval
 int te_init_meas_s_double_p_double(EPI * epi, TREC_MEAS * tm, TREC_EVAL * eval);
 /* Measure is a single double with paired name=double params */
 int te_init_meas_s_double_p_pair(EPI * epi, TREC_MEAS * tm, TREC_EVAL * eval);
+/* Measure is a single double with paired rel_level=gain params */
+int te_init_meas_s_double_p_gains(EPI * epi, TREC_MEAS * tm, TREC_EVAL * eval);
 
 
 /* -------- Accumulate Measure -------- */

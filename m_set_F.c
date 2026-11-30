@@ -12,6 +12,8 @@
 #include "trec_format.h"
 
 static int
+te_init_set_F(EPI * epi, TREC_MEAS * tm, TREC_EVAL * eval);
+static int
 te_calc_set_F(const EPI * epi, const REL_INFO * rel_info,
               const RESULTS * results, const TREC_MEAS * tm, TREC_EVAL * eval);
 static double set_F_param_array[] = { 1.0 };
@@ -29,7 +31,7 @@ TREC_MEAS te_meas_set_F = { "set_F",
     Default usage: trec_eval -m set_F.1.0 ...\n\
     Cite: Variant of van Rijsbergen's E measure ('Information Retrieval',\n\
     Butterworths, 1979).\n",
-    te_init_meas_s_double_p_double,
+    te_init_set_F,
     te_calc_set_F,
     te_acc_meas_s,
     te_calc_avg_meas_s,
@@ -37,6 +39,27 @@ TREC_MEAS te_meas_set_F = { "set_F",
     te_print_final_meas_s_double_p,
     (void *) &default_set_F_params, -1
 };
+
+static int
+te_init_set_F(EPI * epi, TREC_MEAS * tm, TREC_EVAL * eval)
+{
+    double *params;
+
+    if (UNDEF == te_init_meas_s_double_p_double(epi, tm, eval))
+        return (UNDEF);
+
+    if (tm->meas_params->num_params != 1) {
+        fprintf(stderr, "trec_eval: set_F expects exactly 1 parameter\n");
+        return (UNDEF);
+    }
+    params = (double *) tm->meas_params->param_values;
+    if (params[0] < 0.0) {
+        fprintf(stderr, "trec_eval: set_F parameter %g must be non-negative\n",
+                params[0]);
+        return (UNDEF);
+    }
+    return (1);
+}
 
 static int
 te_calc_set_F(const EPI * epi, const REL_INFO * rel_info,
