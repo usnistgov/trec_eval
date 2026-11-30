@@ -141,3 +141,12 @@ done
 "$BIN" -q -m relstring.0 "$TMPDIR/five.qrels" "$TMPDIR/five.run" >/dev/null
 "$BIN" -m rbp.p=0 "$TMPDIR/five.qrels" "$TMPDIR/five.run" >/dev/null
 "$BIN" -m rbp_resid.p=0 "$TMPDIR/five.qrels" "$TMPDIR/five.run" >/dev/null
+
+# Item 12: Integer cutoffs differing by >= 2^31 must sort correctly
+out=$("$BIN" -m P.4294967297,1 "$TMPDIR/five.qrels" "$TMPDIR/five.run")
+first=$(echo "$out" | sed -n '1p')
+second=$(echo "$out" | sed -n '2p')
+echo "$first" | grep -q "^P_1[[:space:]].*1.0000$" \
+    || fail "P.4294967297,1 first line expected P_1 1.0000, got: $out"
+echo "$second" | grep -q "^P_4294967297[[:space:]].*0.0000$" \
+    || fail "P.4294967297,1 second line expected P_4294967297 0.0000, got: $out"

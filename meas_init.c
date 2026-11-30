@@ -510,7 +510,13 @@ static int get_param_pairs(PARAMS * params, char *param_string)
 
 static int comp_long(const void *ptr1, const void *ptr2)
 {
-    return (*((long *) ptr1) - *((long *) ptr2));
+    long v1 = *(const long *) ptr1;
+    long v2 = *(const long *) ptr2;
+    if (v1 < v2)
+        return (-1);
+    if (v1 > v2)
+        return (1);
+    return (0);
 }
 
 static int comp_double(const void *ptr1, const void *ptr2)
