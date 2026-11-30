@@ -77,15 +77,12 @@ assert_val "missing first topic all_trec" num_ret all 1
 assert_val "missing first topic all_trec" num_rel all 3
 assert_val "missing first topic all_trec" map all 0.3333
 
-# --- -l 0 and negative -l exclude unjudged (-2) consistently ---
+# --- -l 0 excludes unjudged (-2) consistently ---
 run_eval "missing first -c -l 0" "$BIN" -c -l 0 -q -m num_rel "$TMPDIR/empty_first.qrels" "$TMPDIR/empty_first.run"
 assert_val "missing first -c -l 0" num_rel 1 2
 assert_val "missing first -c -l 0" num_rel 2 2
 assert_val "missing first -c -l 0" num_rel 3 1
 assert_val "missing first -c -l 0" num_rel all 5
-
-run_eval "missing first -c -l -1" "$BIN" -c -l -1 -q -m num_rel "$TMPDIR/empty_first.qrels" "$TMPDIR/empty_first.run"
-assert_val "missing first -c -l -1" num_rel all 5
 
 # --- Custom utility with non-zero p3 on empty ranking ---
 run_eval "missing first utility" "$BIN" -c -l 2 -q -m utility.1,-1,-1,0 "$TMPDIR/empty_first.qrels" "$TMPDIR/empty_first.run"

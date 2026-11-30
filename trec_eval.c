@@ -243,7 +243,7 @@ int main(int argc, char * argv[])
                 break;
             case 'l':
                 epi.relevance_level = str_to_long(optarg, &error);
-                if (error) {
+                if (error || epi.relevance_level < 0) {
                     fprintf(stderr, "trec_eval: Unusable relevance level '%s'\n",
                             optarg);
                     exit(1);

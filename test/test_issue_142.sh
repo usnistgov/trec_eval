@@ -99,3 +99,13 @@ done
 "$BIN" -m rbp.p=0.5,1=3 "$TMPDIR/five.qrels" "$TMPDIR/five.run" >/dev/null
 "$BIN" -m rbp_resid.p=0.5 "$TMPDIR/five.qrels" "$TMPDIR/five.run" >/dev/null
 "$BIN" -m ndcg.-1=1,1=5 "$TMPDIR/five.qrels" "$TMPDIR/five.run" >/dev/null
+
+# Item 10: Negative -l relevance level should exit 1, while -l 0 remains legal
+for lvl in -1 -2; do
+    rc=0
+    "$BIN" -l "$lvl" -m map "$TMPDIR/one.qrels" "$TMPDIR/one.run" >"$TMPDIR/out" 2>"$TMPDIR/err" || rc=$?
+    [ "$rc" -eq 1 ] || fail "-l $lvl should exit 1, got $rc"
+    grep -q "Unusable relevance level" "$TMPDIR/err" \
+        || fail "expected error message for -l $lvl, got: $(cat "$TMPDIR/err")"
+done
+"$BIN" -l 0 -m map "$TMPDIR/one.qrels" "$TMPDIR/one.run" >/dev/null
