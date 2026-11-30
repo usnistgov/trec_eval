@@ -150,3 +150,11 @@ echo "$first" | grep -q "^P_1[[:space:]].*1.0000$" \
     || fail "P.4294967297,1 first line expected P_1 1.0000, got: $out"
 echo "$second" | grep -q "^P_4294967297[[:space:]].*0.0000$" \
     || fail "P.4294967297,1 second line expected P_4294967297 0.0000, got: $out"
+
+# Item 13: Negative -N should exit 1, while -N 0 remains legal
+rc=0
+"$BIN" -N -1 -m utility.1,-1,0,1 "$TMPDIR/five.qrels" "$TMPDIR/five.run" >"$TMPDIR/out" 2>"$TMPDIR/err" || rc=$?
+[ "$rc" -eq 1 ] || fail "negative -N should exit 1, got $rc"
+grep -q "Invalid number of documents in collection" "$TMPDIR/err" \
+    || fail "expected error message for negative -N, got: $(cat "$TMPDIR/err")"
+"$BIN" -N 0 -m utility.1,-1,0,1 "$TMPDIR/five.qrels" "$TMPDIR/five.run" >/dev/null
