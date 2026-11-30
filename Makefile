@@ -75,6 +75,8 @@ quicktest: trec_eval
 	./trec_eval -q -m all_trec -Z test/zscores_file test/qrels.test test/results.test | diff - test/out.test.aqZ
 	sh test/test_scores.sh ./trec_eval
 	sh test/test_dcg_params.sh ./trec_eval
+	sh test/test_empty_run.sh ./trec_eval
+	sh test/test_rel_levels.sh ./trec_eval
 	/bin/echo "Test succeeeded"
 
 # Don't use this test please
