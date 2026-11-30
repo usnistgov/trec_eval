@@ -56,3 +56,16 @@ echo "$out" | grep -q "0.0000" \
 out=$("$BIN" -N 9223372036854775807 -m utility.0,0,0,1 "$TMPDIR/one.qrels" "$TMPDIR/one.run")
 echo "$out" | grep -q "9223372036854775808.0000" \
     || fail "utility with -N LONG_MAX expected 9223372036854775808.0000, got: $out"
+
+# Item 5: 11pt_avg must not depend on the order of its recall points
+out_asc=$("$BIN" -m 11pt_avg.0.5,1.0 "$TMPDIR/five.qrels" "$TMPDIR/five.run")
+out_desc=$("$BIN" -m 11pt_avg.1.0,0.5 "$TMPDIR/five.qrels" "$TMPDIR/five.run")
+echo "$out_asc" | grep -q "0.9167" \
+    || fail "11pt_avg.0.5,1.0 expected 0.9167, got: $out_asc"
+echo "$out_desc" | grep -q "0.9167" \
+    || fail "11pt_avg.1.0,0.5 expected 0.9167, got: $out_desc"
+
+val_ordered=$("$BIN" -m 11pt_avg.0.0,0.5,1.0 "$TMPDIR/five.qrels" "$TMPDIR/five.run" | awk '{print $3}')
+val_shuffled=$("$BIN" -m 11pt_avg.1.0,0.0,0.5 "$TMPDIR/five.qrels" "$TMPDIR/five.run" | awk '{print $3}')
+[ "$val_ordered" = "$val_shuffled" ] \
+    || fail "11pt_avg.1.0,0.0,0.5 ($val_shuffled) != 11pt_avg.0.0,0.5,1.0 ($val_ordered)"
