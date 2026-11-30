@@ -158,3 +158,14 @@ rc=0
 grep -q "Invalid number of documents in collection" "$TMPDIR/err" \
     || fail "expected error message for negative -N, got: $(cat "$TMPDIR/err")"
 "$BIN" -N 0 -m utility.1,-1,0,1 "$TMPDIR/five.qrels" "$TMPDIR/five.run" >/dev/null
+
+# Item 14: Floating-point cutoff row names must not be truncated to 8 chars
+out=$("$BIN" -m Rprec_mult.100000000 "$TMPDIR/five.qrels" "$TMPDIR/five.run")
+echo "$out" | grep -q "^Rprec_mult_100000000\.00[[:space:]]" \
+    || fail "Rprec_mult.100000000 expected full row name, got: $out"
+
+out=$("$BIN" -m Rprec_mult.100000.01,100000.02 "$TMPDIR/five.qrels" "$TMPDIR/five.run")
+echo "$out" | grep -q "^Rprec_mult_100000\.01[[:space:]]" \
+    || fail "Rprec_mult.100000.01 expected full row name, got: $out"
+echo "$out" | grep -q "^Rprec_mult_100000\.02[[:space:]]" \
+    || fail "Rprec_mult.100000.02 expected full row name, got: $out"

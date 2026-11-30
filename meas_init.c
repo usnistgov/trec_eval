@@ -540,11 +540,13 @@ static char *append_long(char *name, long value)
 
 static char *append_double(char *name, double value)
 {
-    long length_required = strlen(name) + 8 + 2;
+    int needed = snprintf(NULL, 0, "%s_%3.2f", name, value);
     char *full_name;
-    if (NULL == (full_name = Malloc(length_required, char)))
-         return (NULL);
-    snprintf(full_name, length_required, "%s_%3.2f", name, value);
+    if (needed < 0)
+        return (NULL);
+    if (NULL == (full_name = Malloc((long) needed + 1, char)))
+        return (NULL);
+    snprintf(full_name, (size_t) needed + 1, "%s_%3.2f", name, value);
     return (full_name);
 }
 
