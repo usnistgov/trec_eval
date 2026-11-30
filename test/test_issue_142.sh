@@ -20,6 +20,8 @@ grep -q "Invalid maximum number of documents per topic" "$TMPDIR/negM_err" \
 # Shared small test fixtures for issue #142
 printf '1 0 d1 1\n1 0 d2 0\n1 0 d3 2\n2 0 d1 0\n2 0 d2 1\n' >"$TMPDIR/five.qrels"
 printf '1 Q0 d1 1 3 r\n1 Q0 d2 2 2 r\n1 Q0 d3 3 1 r\n2 Q0 d2 1 2 r\n2 Q0 d1 2 1 r\n' >"$TMPDIR/five.run"
+printf '1 0 a 1\n1 0 b 0\n' >"$TMPDIR/one.qrels"
+printf '1 Q0 a 1 2 r\n1 Q0 b 2 1 r\n' >"$TMPDIR/one.run"
 
 # Item 2: Huge floating-point parameters must not trigger UB on conversion to long
 out=$("$BIN" -q -m relstring.1e300 "$TMPDIR/five.qrels" "$TMPDIR/five.run")
@@ -49,3 +51,8 @@ echo "$out" | grep -q "0.0000" \
 out=$("$BIN" -m 11pt_avg.1e300 "$TMPDIR/five.qrels" "$TMPDIR/five.run")
 echo "$out" | grep -q "0.0000" \
     || fail "11pt_avg.1e300 expected 0.0000, got: $out"
+
+# Item 3: utility must not overflow long when -N is close to LONG_MAX
+out=$("$BIN" -N 9223372036854775807 -m utility.0,0,0,1 "$TMPDIR/one.qrels" "$TMPDIR/one.run")
+echo "$out" | grep -q "9223372036854775808.0000" \
+    || fail "utility with -N LONG_MAX expected 9223372036854775808.0000, got: $out"
