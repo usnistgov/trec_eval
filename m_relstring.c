@@ -58,9 +58,12 @@ te_calc_relstring(const EPI * epi, const REL_INFO * rel_info,
     if (UNDEF == te_form_res_rels(epi, rel_info, results, &res_rels))
         return (UNDEF);
 
-    len = MIN((long) params[0], res_rels.num_ret);
-    if (len < 0)
+    if (!(params[0] > 0.0))
         len = 0;
+    else if (params[0] >= (double) res_rels.num_ret)
+        len = res_rels.num_ret;
+    else
+        len = (long) params[0];
 
     if (NULL == (current_string =
                  te_chk_and_malloc(current_string, &string_len, len + 1, 1)))

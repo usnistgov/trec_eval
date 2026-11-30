@@ -77,8 +77,15 @@ te_calc_11ptavg(const EPI * epi, const REL_INFO * rel_info,
        MAP implementations (eg, old trec_eval)" */
     if (NULL == (cutoffs = Malloc(tm->meas_params->num_params, long)))
          return (UNDEF);
-    for (i = 0; i < tm->meas_params->num_params; i++)
-        cutoffs[i] = lround(cutoff_percents[i] * rr.num_rel);
+    for (i = 0; i < tm->meas_params->num_params; i++) {
+        double cutoff = cutoff_percents[i] * rr.num_rel;
+        if (!(cutoff > 0.0))
+            cutoffs[i] = 0;
+        else if (cutoff >= (double) rr.num_rel_ret + 0.5)
+            cutoffs[i] = rr.num_rel_ret + 1;
+        else
+            cutoffs[i] = lround(cutoff);
+    }
 
     current_cut = tm->meas_params->num_params - 1;
     while (current_cut >= 0 && cutoffs[current_cut] > rr.num_rel_ret)

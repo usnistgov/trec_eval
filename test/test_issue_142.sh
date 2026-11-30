@@ -16,3 +16,36 @@ fail() {
 [ "$rc" -eq 1 ] || fail "negative -M should exit 1, got $rc"
 grep -q "Invalid maximum number of documents per topic" "$TMPDIR/negM_err" \
     || fail "expected error message for negative -M, got: $(cat "$TMPDIR/negM_err")"
+
+# Shared small test fixtures for issue #142
+printf '1 0 d1 1\n1 0 d2 0\n1 0 d3 2\n2 0 d1 0\n2 0 d2 1\n' >"$TMPDIR/five.qrels"
+printf '1 Q0 d1 1 3 r\n1 Q0 d2 2 2 r\n1 Q0 d3 3 1 r\n2 Q0 d2 1 2 r\n2 Q0 d1 2 1 r\n' >"$TMPDIR/five.run"
+
+# Item 2: Huge floating-point parameters must not trigger UB on conversion to long
+out=$("$BIN" -q -m relstring.1e300 "$TMPDIR/five.qrels" "$TMPDIR/five.run")
+echo "$out" | grep -q "1[[:space:]]*'102'" \
+    || fail "relstring.1e300 topic 1 expected '102', got: $out"
+
+out=$("$BIN" -q -m relstring.-1e300 "$TMPDIR/five.qrels" "$TMPDIR/five.run")
+echo "$out" | grep -q "1[[:space:]]*''" \
+    || fail "relstring.-1e300 topic 1 expected '', got: $out"
+
+out=$("$BIN" -m Rprec_mult.1e19 "$TMPDIR/five.qrels" "$TMPDIR/five.run")
+echo "$out" | grep -q "0.0000" \
+    || fail "Rprec_mult.1e19 expected 0.0000, got: $out"
+
+out=$("$BIN" -m Rprec_mult.1e308 "$TMPDIR/five.qrels" "$TMPDIR/five.run")
+echo "$out" | grep -q "0.0000" \
+    || fail "Rprec_mult.1e308 expected 0.0000, got: $out"
+
+out=$("$BIN" -R qrels_jg -m Rprec_mult_avgjg.1e19 "$TMPDIR/five.qrels" "$TMPDIR/five.run")
+echo "$out" | grep -q "0.0000" \
+    || fail "Rprec_mult_avgjg.1e19 expected 0.0000, got: $out"
+
+out=$("$BIN" -m iprec_at_recall.1e300 "$TMPDIR/five.qrels" "$TMPDIR/five.run")
+echo "$out" | grep -q "0.0000" \
+    || fail "iprec_at_recall.1e300 expected 0.0000, got: $out"
+
+out=$("$BIN" -m 11pt_avg.1e300 "$TMPDIR/five.qrels" "$TMPDIR/five.run")
+echo "$out" | grep -q "0.0000" \
+    || fail "11pt_avg.1e300 expected 0.0000, got: $out"
