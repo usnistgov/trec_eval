@@ -28,10 +28,6 @@ out=$("$BIN" -q -m relstring.1e300 "$TMPDIR/five.qrels" "$TMPDIR/five.run")
 echo "$out" | grep -q "1[[:space:]]*'102'" \
     || fail "relstring.1e300 topic 1 expected '102', got: $out"
 
-out=$("$BIN" -q -m relstring.-1e300 "$TMPDIR/five.qrels" "$TMPDIR/five.run")
-echo "$out" | grep -q "1[[:space:]]*''" \
-    || fail "relstring.-1e300 topic 1 expected '', got: $out"
-
 out=$("$BIN" -m Rprec_mult.1e19 "$TMPDIR/five.qrels" "$TMPDIR/five.run")
 echo "$out" | grep -q "0.0000" \
     || fail "Rprec_mult.1e19 expected 0.0000, got: $out"
@@ -43,14 +39,6 @@ echo "$out" | grep -q "0.0000" \
 out=$("$BIN" -R qrels_jg -m Rprec_mult_avgjg.1e19 "$TMPDIR/five.qrels" "$TMPDIR/five.run")
 echo "$out" | grep -q "0.0000" \
     || fail "Rprec_mult_avgjg.1e19 expected 0.0000, got: $out"
-
-out=$("$BIN" -m iprec_at_recall.1e300 "$TMPDIR/five.qrels" "$TMPDIR/five.run")
-echo "$out" | grep -q "0.0000" \
-    || fail "iprec_at_recall.1e300 expected 0.0000, got: $out"
-
-out=$("$BIN" -m 11pt_avg.1e300 "$TMPDIR/five.qrels" "$TMPDIR/five.run")
-echo "$out" | grep -q "0.0000" \
-    || fail "11pt_avg.1e300 expected 0.0000, got: $out"
 
 # Item 3: utility must not overflow long when -N is close to LONG_MAX
 out=$("$BIN" -N 9223372036854775807 -m utility.0,0,0,1 "$TMPDIR/one.qrels" "$TMPDIR/one.run")
@@ -109,3 +97,47 @@ for lvl in -1 -2; do
         || fail "expected error message for -l $lvl, got: $(cat "$TMPDIR/err")"
 done
 "$BIN" -l 0 -m map "$TMPDIR/one.qrels" "$TMPDIR/one.run" >/dev/null
+
+# Item 11: Measure parameters outside valid range must be rejected at init (exit 2)
+for spec in \
+    iprec_at_recall.-1,1.5 \
+    iprec_at_recall.-0.01 \
+    iprec_at_recall.1.01 \
+    iprec_at_recall.1e300 \
+    11pt_avg.-0.1,0.5 \
+    11pt_avg.0.5,1.5 \
+    11pt_avg.1e300 \
+    Rprec_mult.0 \
+    Rprec_mult.-1 \
+    set_F.-0.5 \
+    set_F.1,2 \
+    relstring.-1 \
+    relstring.-1e300 \
+    relstring.5,10 \
+    rbp.p=-0.5 \
+    rbp.p=1.0 \
+    rbp.p=1.5 \
+    rbp_resid.p=-0.5 \
+    rbp_resid.p=1.0 \
+    rbp_resid.p=1.5
+do
+    rc=0
+    "$BIN" -m "$spec" "$TMPDIR/five.qrels" "$TMPDIR/five.run" >"$TMPDIR/out" 2>"$TMPDIR/err" || rc=$?
+    [ "$rc" -eq 2 ] || fail "$spec should exit 2, got $rc (stderr=$(cat "$TMPDIR/err"))"
+done
+
+for spec in Rprec_mult_avgjg.0 Rprec_mult_avgjg.-0.5; do
+    rc=0
+    "$BIN" -R qrels_jg -m "$spec" "$TMPDIR/five.qrels" "$TMPDIR/five.run" >"$TMPDIR/out" 2>"$TMPDIR/err" || rc=$?
+    [ "$rc" -eq 2 ] || fail "$spec should exit 2, got $rc (stderr=$(cat "$TMPDIR/err"))"
+done
+
+# Valid boundary parameters should succeed
+"$BIN" -m iprec_at_recall.0,1 "$TMPDIR/five.qrels" "$TMPDIR/five.run" >/dev/null
+"$BIN" -m 11pt_avg.0,1 "$TMPDIR/five.qrels" "$TMPDIR/five.run" >/dev/null
+"$BIN" -m Rprec_mult.0.01 "$TMPDIR/five.qrels" "$TMPDIR/five.run" >/dev/null
+"$BIN" -R qrels_jg -m Rprec_mult_avgjg.0.01 "$TMPDIR/five.qrels" "$TMPDIR/five.run" >/dev/null
+"$BIN" -m set_F.0 "$TMPDIR/five.qrels" "$TMPDIR/five.run" >/dev/null
+"$BIN" -q -m relstring.0 "$TMPDIR/five.qrels" "$TMPDIR/five.run" >/dev/null
+"$BIN" -m rbp.p=0 "$TMPDIR/five.qrels" "$TMPDIR/five.run" >/dev/null
+"$BIN" -m rbp_resid.p=0 "$TMPDIR/five.qrels" "$TMPDIR/five.run" >/dev/null

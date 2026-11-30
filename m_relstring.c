@@ -18,6 +18,7 @@ static PARAMS default_relstring_params = { NULL, 1, &relstring_len[0] };
 static char *current_string;
 static long string_len = 0;
 
+static int te_init_relstring(EPI * epi, TREC_MEAS * tm, TREC_EVAL * eval);
 static int te_calc_relstring(const EPI * epi, const REL_INFO * rel_info,
                              const RESULTS * results, const TREC_MEAS * tm,
                              TREC_EVAL * eval);
@@ -37,7 +38,7 @@ TREC_MEAS te_meas_relstring = { "relstring",
     if the document has some other relevance value, '<' is printed.\n\
     Measure is only printed for individual queries.\n\
     Default usage:  -m relstring.10 \n",
-    te_init_meas_s_double_p_double,
+    te_init_relstring,
     te_calc_relstring,
     te_acc_meas_empty,
     te_calc_avg_meas_empty,
@@ -45,6 +46,28 @@ TREC_MEAS te_meas_relstring = { "relstring",
     te_print_relstring,
     (void *) &default_relstring_params, -1
 };
+
+static int
+te_init_relstring(EPI * epi, TREC_MEAS * tm, TREC_EVAL * eval)
+{
+    double *params;
+
+    if (UNDEF == te_init_meas_s_double_p_double(epi, tm, eval))
+        return (UNDEF);
+
+    if (tm->meas_params->num_params != 1) {
+        fprintf(stderr, "trec_eval: relstring expects exactly 1 parameter\n");
+        return (UNDEF);
+    }
+    params = (double *) tm->meas_params->param_values;
+    if (params[0] < 0.0) {
+        fprintf(stderr,
+                "trec_eval: relstring length %g must be non-negative\n",
+                params[0]);
+        return (UNDEF);
+    }
+    return (1);
+}
 
 static int
 te_calc_relstring(const EPI * epi, const REL_INFO * rel_info,

@@ -54,8 +54,21 @@ TREC_MEAS te_meas_11pt_avg = { "11pt_avg",
 static int
 te_init_11ptavg(EPI * epi, TREC_MEAS * tm, TREC_EVAL * eval)
 {
+    double *cutoffs;
+    long i;
+
     if (UNDEF == te_init_meas_s_double_p_double(epi, tm, eval))
         return (UNDEF);
+
+    cutoffs = (double *) tm->meas_params->param_values;
+    for (i = 0; i < tm->meas_params->num_params; i++) {
+        if (cutoffs[i] < 0.0 || cutoffs[i] > 1.0) {
+            fprintf(stderr,
+                    "trec_eval: Recall cutoff %g out of range [0, 1]\n",
+                    cutoffs[i]);
+            return (UNDEF);
+        }
+    }
 
     if (tm->meas_params->printable_params && tm->meas_params->num_params > 1) {
         qsort(tm->meas_params->param_values,

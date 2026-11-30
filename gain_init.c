@@ -80,6 +80,13 @@ int validate_gain_params(const PARAMS * params, int allow_p, int allow_gains)
                 Free(levels);
                 return (UNDEF);
             }
+            if (pairs[i].value < 0.0 || pairs[i].value >= 1.0) {
+                fprintf(stderr,
+                        "trec_eval: parameter 'p' value %g out of range [0, 1)\n",
+                        pairs[i].value);
+                Free(levels);
+                return (UNDEF);
+            }
             seen_p = 1;
             continue;
         }
