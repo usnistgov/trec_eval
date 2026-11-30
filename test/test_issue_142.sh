@@ -169,3 +169,15 @@ echo "$out" | grep -q "^Rprec_mult_100000\.01[[:space:]]" \
     || fail "Rprec_mult.100000.01 expected full row name, got: $out"
 echo "$out" | grep -q "^Rprec_mult_100000\.02[[:space:]]" \
     || fail "Rprec_mult.100000.02 expected full row name, got: $out"
+
+# Item 15: Float cutoffs that format to the same row name must be rejected (exit 2)
+for spec in \
+    Rprec_mult.0.999,1.001 \
+    iprec_at_recall.0.101,0.104
+do
+    rc=0
+    "$BIN" -m "$spec" "$TMPDIR/five.qrels" "$TMPDIR/five.run" >"$TMPDIR/out" 2>"$TMPDIR/err" || rc=$?
+    [ "$rc" -eq 2 ] || fail "$spec should exit 2, got $rc (stderr=$(cat "$TMPDIR/err"))"
+    grep -q "both give the name" "$TMPDIR/err" \
+        || fail "expected name-collision message for $spec, got: $(cat "$TMPDIR/err")"
+done
