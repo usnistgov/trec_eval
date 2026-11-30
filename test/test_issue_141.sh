@@ -55,3 +55,21 @@ rc=0
 "$BIN" -m num_ret "$TMPDIR/three.qrels" "$TMPDIR/disjoint.run" >"$TMPDIR/disjoint_out" 2>"$TMPDIR/disjoint_err" || rc=$?
 [ "$rc" -eq 7 ] || fail "disjoint run expected exit 7, got $rc"
 
+# Item 4: Unreadable or malformed zscores file exits 2 with Quit in file
+printf '1 Q0 d1 1 2 r\n1 Q0 d2 2 1 r\n2 Q0 d2 1 2 r\n3 Q0 d2 1 2 r\n' >"$TMPDIR/three.run"
+
+rc=0
+"$BIN" -Z "$TMPDIR/missing.zscores" -m map "$TMPDIR/three.qrels" "$TMPDIR/three.run" >"$TMPDIR/z_out" 2>"$TMPDIR/z_err" || rc=$?
+[ "$rc" -eq 2 ] || fail "missing zscores expected exit 2, got $rc"
+grep -q "trec_eval: Quit in file '$TMPDIR/missing.zscores'" "$TMPDIR/z_err" \
+    || fail "missing zscores expected Quit in file, got: $(cat "$TMPDIR/z_err")"
+
+printf '1 map 0.5\n' >"$TMPDIR/bad.zscores"
+rc=0
+"$BIN" -Z "$TMPDIR/bad.zscores" -m map "$TMPDIR/three.qrels" "$TMPDIR/three.run" >"$TMPDIR/z_out" 2>"$TMPDIR/z_err" || rc=$?
+[ "$rc" -eq 2 ] || fail "malformed zscores expected exit 2, got $rc"
+grep -q "trec_eval.get_zscores: Malformed line 1" "$TMPDIR/z_err" \
+    || fail "malformed zscores expected Malformed line 1, got: $(cat "$TMPDIR/z_err")"
+grep -q "trec_eval: Quit in file '$TMPDIR/bad.zscores'" "$TMPDIR/z_err" \
+    || fail "malformed zscores expected Quit in file, got: $(cat "$TMPDIR/z_err")"
+
