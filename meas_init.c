@@ -251,6 +251,16 @@ int te_init_meas_s_double_p_pair(EPI * epi, TREC_MEAS * tm, TREC_EVAL * eval)
     return (1);
 }
 
+/* Measure is a single double with paired rel_level=gain params */
+int te_init_meas_s_double_p_gains(EPI * epi, TREC_MEAS * tm, TREC_EVAL * eval)
+{
+    if (UNDEF == te_init_meas_s_double_p_pair(epi, tm, eval))
+        return (UNDEF);
+    if (UNDEF == validate_gain_params(tm->meas_params, 0, 1))
+        return (UNDEF);
+    return (1);
+}
+
 
 /* ----------------- Utility procedures for initialization -------------- */
 static int get_long_cutoffs(PARAMS * params, char *param_string)

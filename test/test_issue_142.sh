@@ -69,3 +69,33 @@ val_ordered=$("$BIN" -m 11pt_avg.0.0,0.5,1.0 "$TMPDIR/five.qrels" "$TMPDIR/five.
 val_shuffled=$("$BIN" -m 11pt_avg.1.0,0.0,0.5 "$TMPDIR/five.qrels" "$TMPDIR/five.run" | awk '{print $3}')
 [ "$val_ordered" = "$val_shuffled" ] \
     || fail "11pt_avg.1.0,0.0,0.5 ($val_shuffled) != 11pt_avg.0.0,0.5,1.0 ($val_ordered)"
+
+# Item 6: Duplicate/unknown gain and rbp parameters must be rejected at init (exit 2)
+for spec in \
+    ndcg.1=5,1=2 \
+    ndcg.1=5,+1=2 \
+    ndcg.1=5,01=2 \
+    ndcg.l=3 \
+    ndcg.p=0.5 \
+    ndcg.99999999999999999999=1 \
+    dcg.1=5,1=2 \
+    ideal_dcg.x=1 \
+    ndcg_rel.x=1 \
+    Rndcg.x=1 \
+    G.x=1 \
+    rbp.q=0.5 \
+    rbp.p=0.5,p=0.8 \
+    rbp.1=2,1=3 \
+    rbp_resid.q=0.5 \
+    rbp_resid.p=0.5,p=0.8 \
+    rbp_resid.1=5
+do
+    rc=0
+    "$BIN" -m "$spec" "$TMPDIR/five.qrels" "$TMPDIR/five.run" >"$TMPDIR/out" 2>"$TMPDIR/err" || rc=$?
+    [ "$rc" -eq 2 ] || fail "$spec should exit 2, got $rc (stderr=$(cat "$TMPDIR/err"))"
+done
+
+# Valid gain and rbp parameter combinations should still succeed
+"$BIN" -m rbp.p=0.5,1=3 "$TMPDIR/five.qrels" "$TMPDIR/five.run" >/dev/null
+"$BIN" -m rbp_resid.p=0.5 "$TMPDIR/five.qrels" "$TMPDIR/five.run" >/dev/null
+"$BIN" -m ndcg.-1=1,1=5 "$TMPDIR/five.qrels" "$TMPDIR/five.run" >/dev/null
