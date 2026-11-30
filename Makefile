@@ -77,6 +77,7 @@ quicktest: trec_eval
 	sh test/test_dcg_params.sh ./trec_eval
 	sh test/test_empty_run.sh ./trec_eval
 	sh test/test_rel_levels.sh ./trec_eval
+	sh test/test_issue_141.sh ./trec_eval
 	/bin/echo "Test succeeeded"
 
 # Don't use this test please

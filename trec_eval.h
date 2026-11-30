@@ -174,6 +174,7 @@ typedef struct {
 typedef struct {
     char *name;
     char *explanation;
+    char *default_measure;
     int (*get_file)(EPI * epi, char *text_qrels_file,
                     ALL_REL_INFO * all_rel_info);
     int (*cleanup)();
