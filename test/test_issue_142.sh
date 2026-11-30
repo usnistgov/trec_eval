@@ -181,3 +181,13 @@ do
     grep -q "both give the name" "$TMPDIR/err" \
         || fail "expected name-collision message for $spec, got: $(cat "$TMPDIR/err")"
 done
+
+# Item 16: utility with wrong number of coefficients must fail at init (exit 2)
+for spec in utility.1,2 utility.1,2,3,4,5; do
+    rc=0
+    "$BIN" -m "$spec" "$TMPDIR/five.qrels" "$TMPDIR/five.run" >"$TMPDIR/out" 2>"$TMPDIR/err" || rc=$?
+    [ "$rc" -eq 2 ] || fail "$spec should exit 2, got $rc (stderr=$(cat "$TMPDIR/err"))"
+    grep -q "4 coefficients" "$TMPDIR/err" \
+        || fail "expected coefficient count message for $spec, got: $(cat "$TMPDIR/err")"
+done
+"$BIN" -m utility.1,-1,0,0 "$TMPDIR/five.qrels" "$TMPDIR/five.run" >/dev/null
