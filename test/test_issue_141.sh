@@ -73,3 +73,38 @@ grep -q "trec_eval.get_zscores: Malformed line 1" "$TMPDIR/z_err" \
 grep -q "trec_eval: Quit in file '$TMPDIR/bad.zscores'" "$TMPDIR/z_err" \
     || fail "malformed zscores expected Quit in file, got: $(cat "$TMPDIR/z_err")"
 
+# Item 5: Malformed line reports physical line number across comments/blanks
+printf '# one\n1 0 d1 1\n# two\n1 0 d2\n' >"$TMPDIR/comment.qrels"
+
+rc=0
+"$BIN" -m num_rel "$TMPDIR/comment.qrels" "$TMPDIR/three.run" >"$TMPDIR/l_out" 2>"$TMPDIR/l_err" || rc=$?
+[ "$rc" -eq 2 ] || fail "comment.qrels expected exit 2, got $rc"
+grep -q "trec_eval.get_qrels: Malformed line 4" "$TMPDIR/l_err" \
+    || fail "comment.qrels expected Malformed line 4, got: $(cat "$TMPDIR/l_err")"
+
+rc=0
+"$BIN" -R qrels_jg "$TMPDIR/comment.qrels" "$TMPDIR/three.run" >"$TMPDIR/l_out" 2>"$TMPDIR/l_err" || rc=$?
+[ "$rc" -eq 2 ] || fail "comment.qrels (qrels_jg) expected exit 2, got $rc"
+grep -q "trec_eval.get_qrels_jg: Malformed line 4" "$TMPDIR/l_err" \
+    || fail "comment.qrels (qrels_jg) expected Malformed line 4, got: $(cat "$TMPDIR/l_err")"
+
+rc=0
+"$BIN" -R qrels_prefs "$TMPDIR/comment.qrels" "$TMPDIR/three.run" >"$TMPDIR/l_out" 2>"$TMPDIR/l_err" || rc=$?
+[ "$rc" -eq 2 ] || fail "comment.qrels (qrels_prefs) expected exit 2, got $rc"
+grep -q "trec_eval.get_qrels_prefs: Malformed line 4" "$TMPDIR/l_err" \
+    || fail "comment.qrels (qrels_prefs) expected Malformed line 4, got: $(cat "$TMPDIR/l_err")"
+
+printf '# one\n1 u1 s1 d1 1.0\n# two\n1 u1 s1 d2\n' >"$TMPDIR/comment.prefs"
+rc=0
+"$BIN" -R prefs "$TMPDIR/comment.prefs" "$TMPDIR/three.run" >"$TMPDIR/l_out" 2>"$TMPDIR/l_err" || rc=$?
+[ "$rc" -eq 2 ] || fail "comment.prefs expected exit 2, got $rc"
+grep -q "trec_eval.get_prefs: Malformed line 4" "$TMPDIR/l_err" \
+    || fail "comment.prefs expected Malformed line 4, got: $(cat "$TMPDIR/l_err")"
+
+printf '# one\n\n1 Q0 d1 1 2 r\n# two\n1 Q0 d2\n' >"$TMPDIR/comment.run"
+rc=0
+"$BIN" -m num_ret "$TMPDIR/three.qrels" "$TMPDIR/comment.run" >"$TMPDIR/l_out" 2>"$TMPDIR/l_err" || rc=$?
+[ "$rc" -eq 2 ] || fail "comment.run expected exit 2, got $rc"
+grep -q "trec_eval.get_results: Malformed line 5" "$TMPDIR/l_err" \
+    || fail "comment.run expected Malformed line 5, got: $(cat "$TMPDIR/l_err")"
+

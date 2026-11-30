@@ -93,6 +93,7 @@ te_get_qrels_jg(EPI * epi, char *text_qrels_file, ALL_REL_INFO * all_rel_info)
     LINES *lines;
     LINES *line_ptr;
     long num_lines;
+    long line_no;
     long current_column;
     long num_qid, num_jg;
     /* current pointers into static pools above */
@@ -145,18 +146,23 @@ te_get_qrels_jg(EPI * epi, char *text_qrels_file, ALL_REL_INFO * all_rel_info)
     if (NULL == (lines = Malloc(num_lines, LINES)))
         return (UNDEF);
     line_ptr = lines;
+    line_no = 1;
     ptr = trec_qrels_buf;
     while (*ptr) {
 		if (*ptr == '#') {
 			ptr = index(ptr, '\n') + 1;
+			line_no++;
+			continue;
 		}
         if (UNDEF == parse_qrels_line(&ptr, &line_ptr->qid, &line_ptr->jg,
                                       &line_ptr->docno, &line_ptr->rel)) {
             fprintf(stderr, "trec_eval.get_qrels_jg: Malformed line %ld\n",
-                    (long) (line_ptr - lines + 1));
+                    line_no);
+            Free(lines);
             return (UNDEF);
         }
         line_ptr++;
+        line_no++;
     }
     num_lines = line_ptr - lines;
 

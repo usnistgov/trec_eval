@@ -146,6 +146,7 @@ int te_get_prefs(EPI * epi, char *text_prefs_file, ALL_REL_INFO * all_rel_info)
     LINES *lines;
     LINES *line_ptr;
     long num_lines;
+    long line_no;
     long current_column;
     long num_qid;
     char *rel_str = NULL;
@@ -198,27 +199,31 @@ int te_get_prefs(EPI * epi, char *text_prefs_file, ALL_REL_INFO * all_rel_info)
     if (NULL == (lines = Malloc(num_lines, LINES)))
         return (UNDEF);
     line_ptr = lines;
+    line_no = 1;
     ptr = trec_prefs_buf;
     while (*ptr) {
   		if (*ptr == '#') {
 			ptr = index(ptr, '\n') + 1;
+			line_no++;
+			continue;
 		}
         if (UNDEF == parse_prefs_line(&ptr, &line_ptr->qid, &line_ptr->jg,
                                       &line_ptr->jsg, &line_ptr->docno,
                                       &rel_str)) {
             fprintf(stderr, "trec_eval.get_prefs: Malformed line %ld\n",
-                    (long) (line_ptr - lines + 1));
+                    line_no);
             Free(lines);
             return (UNDEF);
         }
         line_ptr->rel = str_to_double(rel_str, FALSE, &error);
         if (error) {
             fprintf(stderr, "trec_eval.get_prefs: Unusable relevance level '%s' on line %ld\n",
-                    rel_str, (long) (line_ptr - lines + 1));
+                    rel_str, line_no);
             Free(lines);
             return (UNDEF);
         }
         line_ptr++;
+        line_no++;
     }
     num_lines = line_ptr - lines;
 
