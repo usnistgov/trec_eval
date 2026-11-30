@@ -71,6 +71,7 @@ te_get_trec_results(EPI * epi, char *text_results_file,
     LINES *lines;
     LINES *line_ptr;
     size_t num_lines;
+    long line_no;
     long current_column;
     long num_qid;
     char *run_id_ptr = NULL;
@@ -217,6 +218,7 @@ te_get_trec_results(EPI * epi, char *text_results_file,
     if (NULL == (lines = Malloc(num_lines, LINES)))
         return (UNDEF);
     line_ptr = lines;
+    line_no = 1;
     ptr = trec_results_buf;
     while (*ptr) {
         /* Get current line */
@@ -225,26 +227,29 @@ te_get_trec_results(EPI * epi, char *text_results_file,
             ptr++;
         if (*ptr == '\n') {
             ptr++;
+            line_no++;
             continue;
         } else if (*ptr == '#') {
-            ptr = index(ptr, '\n');
+            ptr = index(ptr, '\n') + 1;
+            line_no++;
             continue;
         }
         if (UNDEF == parse_results_line(&ptr, &line_ptr->qid, &line_ptr->docno,
                                         &sim_str, &run_id_ptr)) {
             fprintf(stderr, "trec_eval.get_results: Malformed line %ld\n",
-                    (long) (line_ptr - lines + 1));
+                    line_no);
             Free(lines);
             return (UNDEF);
         }
         line_ptr->sim = str_to_double(sim_str, TRUE, &error);
         if (error) {
             fprintf(stderr, "trec_eval.get_results: Unusable score '%s' on line %ld\n",
-                    sim_str, (long) (line_ptr - lines + 1));
+                    sim_str, line_no);
             Free(lines);
             return (UNDEF);
         }
         line_ptr++;
+        line_no++;
     }
     num_lines = line_ptr - lines;
     if (num_lines == 0) {

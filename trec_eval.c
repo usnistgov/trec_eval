@@ -36,11 +36,13 @@ normally ever used.   \n\
     There can be multiple occurrences of the -m flag.\n\
     'measure' can also be a nickname for a set of measures. Current \n\
     nicknames include \n\
-       'official': the main measures often used by TREC\n\
-       'all_trec': all measures calculated with the standard TREC\n\
+       'official': the main measures often used by TREC (default for qrels)\n\
+       'all_trec': standard measures calculated with the TREC\n\
                    results and rel_info format files.\n\
        'set': subset of all_trec that calculates unranked values.\n\
-       'prefs': Measures not in all_trec that calculate preference measures.\n\
+       'prefs': main preference measures (default for prefs and qrels_prefs).\n\
+       'all_prefs': all preference measures.\n\
+       'qrels_jg': judgment-group measures (default for qrels_jg).\n\
  --complete_rel_info_wanted:\n\
  -c: Average over the complete set of queries in the relevance judgements  \n\
      instead of the queries in the intersection of relevance judgements \n\
@@ -60,8 +62,8 @@ normally ever used.   \n\
      form <num>.<qid> and only qid will be evaluated with debug info printed.\n\
      Default is 0.\n\
  --Number_docs_in_coll num:\n\
- -N <num>: Number of docs in collection Default is MAX_LONG \n\
- -Max_retrieved_per_topic num:\n\
+ -N <num>: Number of docs in collection.  Default is 0 for utility measures.\n\
+ --Max_retrieved_per_topic num:\n\
  -M <num>: Max number of docs per topic to use in evaluation (discard rest). \n\
       Default is MAX_LONG.\n\
  --Judged_docs_only:\n\
@@ -73,8 +75,8 @@ normally ever used.   \n\
      calculated  with the -J flag.  \n\
  --Rel_info_format format:\n\
  -R format: The rel_info file is assumed to be in format 'format'.  Current\n\
-    values for 'format' include 'qrels', 'prefs', 'qrels_prefs'.  Note not\n\
-    all measures can be calculated with all formats.\n\
+    values for 'format' include 'qrels', 'qrels_jg', 'prefs', 'qrels_prefs'.\n\
+    Note not all measures can be calculated with all formats.\n\
  --Results_format format:\n\
  -T format: the top results_file is assumed to be in format 'format'. Current\n\
     values for 'format' include 'trec_results'. Note not all measures can be\n\
@@ -122,7 +124,7 @@ static char *usage =
    -h: Give full help information, including other options\n\
    -q: In addition to summary evaluation, give evaluation for each query\n\
    -m: calculate and print measures indicated by 'measure'\n\
-       ('-m all_trec' prints all measures, '-m official' is default)\n";
+       ('-m all_trec' prints standard TREC measures; default depends on -R, '-m official' for qrels)\n";
 
 extern int te_num_trec_measures;
 extern TREC_MEAS *te_trec_measures[];
@@ -147,6 +149,7 @@ int main(int argc, char * argv[])
     ALL_RESULTS all_results;
     char *trec_rel_info_file;
     ALL_REL_INFO all_rel_info;
+    REL_INFO_FILE_FORMAT *rel_format = NULL;
     char *zscores_file = NULL;
     ALL_ZSCORES all_zscores;
 
@@ -310,6 +313,7 @@ int main(int argc, char * argv[])
        the input text files */
     for (i = 0; i < te_num_rel_info_format; i++) {
         if (0 == strcmp(epi.rel_info_format, te_rel_info_format[i].name)) {
+            rel_format = &te_rel_info_format[i];
             if (UNDEF == te_rel_info_format[i].get_file(&epi,
                                                         trec_rel_info_file,
                                                         &all_rel_info)) {
@@ -344,15 +348,18 @@ int main(int argc, char * argv[])
     }
 
     if (epi.zscore_flag) {
-        if (UNDEF == te_get_zscores(&epi, zscores_file, &all_zscores))
-            return (UNDEF);
+        if (UNDEF == te_get_zscores(&epi, zscores_file, &all_zscores)) {
+            fprintf(stderr, "trec_eval: Quit in file '%s'\n", zscores_file);
+            exit(2);
+        }
     }
 
     /* Initialize all marked measures (possibly using command line info) */
     if (0 == measure_marked_flag) {
-        /* If no measures designated on command line, first mark "official" */
-        if (UNDEF == mark_measure(&epi, "official")) {
-            fprintf(stderr, "trec_eval: illegal measure 'official'\n");
+        /* If no measures designated on command line, mark format default */
+        if (UNDEF == mark_measure(&epi, rel_format->default_measure)) {
+            fprintf(stderr, "trec_eval: illegal measure '%s'\n",
+                    rel_format->default_measure);
             exit(1);
         }
     }
@@ -404,9 +411,10 @@ int main(int argc, char * argv[])
         }
 
         if (this_result == NULL) {
-            fprintf(stderr, "trec_eval: result qid '%s' not found in qrels\n",
+            fprintf(stderr,
+                    "trec_eval: warning: qrels qid '%s' not found in results\n",
                     all_rel_info.rel_info[i].qid);
-            exit(4);
+            continue;
         }
 
         /* zero out all measures for new query */

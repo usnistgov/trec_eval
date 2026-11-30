@@ -236,7 +236,7 @@ form_prefs_counts(const EPI * epi, const REL_INFO * rel_info,
          strcmp("qrels_prefs", rel_info->rel_format)) ||
         strcmp("trec_results", results->ret_format)) {
         fprintf(stderr,
-                "trec_eval.form_prefs_info: prefs_info format not (prefs or qrels_prefs) or results format not trec_results\n");
+                "trec_eval.form_prefs_counts: prefs_info format not (prefs or qrels_prefs) or results format not trec_results\n");
         return (UNDEF);
     }
 
@@ -826,7 +826,7 @@ static int form_prefs_and_ranks(const EPI * epi,
     /* Error checking for duplicates */
     for (i = 1; i < num_results; i++) {
         if (0 == strcmp(docno_results[i].docno, docno_results[i - 1].docno)) {
-            fprintf(stderr, "trec_eval.form_prefs_counts: duplicate docs %s",
+            fprintf(stderr, "trec_eval.form_prefs_counts: duplicate docs %s\n",
                     docno_results[i].docno);
             return (UNDEF);
         }

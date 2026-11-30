@@ -38,6 +38,7 @@ Lines starting with '#' are ignored. \n\
 Fields are separated by whitespace, string fields can contain no whitespace. \n\
 File may contain no NULL characters. \n\
 ",
+     "official",
      te_get_qrels, te_get_qrels_cleanup },
 
 
@@ -54,6 +55,7 @@ across multiple users, whoc may differ in their judgments. \n\
 Fields are separated by whitespace, string fields can contain no whitespace. \n\
 File may contain no NULL characters. \n\
 ",
+     "qrels_jg",
      te_get_qrels_jg, te_get_qrels_jg_cleanup },
 
 
@@ -155,6 +157,7 @@ topic (even given identical retrieval on the added nonrel docs).  How\n\
 to handle this correctly for preference evaluation will be an\n\
 important future research problem.\n\
 ",
+     "prefs",
      te_get_prefs, te_get_prefs_cleanup },
 
     { "qrels_prefs",
@@ -228,6 +231,7 @@ topic (even given identical retrieval on the added nonrel docs).  How\n\
 to handle this correctly for preference evaluation will be an\n\
 important future research problem.\n\
 ",
+     "prefs",
      te_get_qrels_prefs, te_get_qrels_prefs_cleanup },
 };
 
