@@ -111,7 +111,6 @@ int
 te_get_qrels_prefs(EPI * epi, char *text_prefs_file,
                    ALL_REL_INFO * all_rel_info)
 {
-    size_t size = 0;
     char *buf_start;
     char *ptr;
     char *current_qid;
@@ -128,45 +127,12 @@ te_get_qrels_prefs(EPI * epi, char *text_prefs_file,
     TEXT_PREFS_INFO *text_info_ptr;
     TEXT_PREFS *text_prefs_ptr;
 
-    /* Read entire file into memory */
-    if (UNDEF == te_read_file_to_buf(text_prefs_file,
-                                     "trec_eval.get_qrels_prefs", "prefs file",
-                                     &trec_prefs_buf, &size))
+    /* Read and validate entire file */
+    if (UNDEF == te_read_input_file(text_prefs_file,
+                                    "trec_eval.get_qrels_prefs", "prefs file",
+                                    "prefs",
+                                    &trec_prefs_buf, &buf_start))
         return (UNDEF);
-
-    if (UNDEF == te_check_nul(trec_prefs_buf, size,
-                              "trec_eval.get_qrels_prefs", "prefs file",
-                              text_prefs_file)) {
-        Free(trec_prefs_buf);
-        trec_prefs_buf = NULL;
-        return (UNDEF);
-    }
-
-    buf_start = te_skip_utf8_bom(trec_prefs_buf, size);
-    if (buf_start == trec_prefs_buf + size) {
-        fprintf(stderr,
-                "trec_eval.get_qrels_prefs: No prefs in file '%s'\n",
-                text_prefs_file);
-        Free(trec_prefs_buf);
-        trec_prefs_buf = NULL;
-        return (UNDEF);
-    }
-
-    if (UNDEF == te_check_bare_cr(buf_start,
-                                  (size_t) (trec_prefs_buf + size - buf_start),
-                                  "trec_eval.get_qrels_prefs", "prefs file",
-                                  text_prefs_file)) {
-        Free(trec_prefs_buf);
-        trec_prefs_buf = NULL;
-        return (UNDEF);
-    }
-
-    /* Append ending newline if not present, Append NULL terminator */
-    if (trec_prefs_buf[size - 1] != '\n') {
-        trec_prefs_buf[size] = '\n';
-        size++;
-    }
-    trec_prefs_buf[size] = '\0';
 
     /* Count number of non-comment lines in file */
     num_lines = 0;

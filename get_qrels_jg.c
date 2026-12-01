@@ -85,7 +85,6 @@ static REL_INFO *rel_info_pool = NULL;
 int
 te_get_qrels_jg(EPI * epi, char *text_qrels_file, ALL_REL_INFO * all_rel_info)
 {
-    size_t size = 0;
     char *buf_start;
     char *ptr;
     char *current_qid, *current_jg;
@@ -102,45 +101,12 @@ te_get_qrels_jg(EPI * epi, char *text_qrels_file, ALL_REL_INFO * all_rel_info)
     TEXT_QRELS *text_qrels_ptr;
     int error = 0;
 
-    /* Read entire file into memory */
-    if (UNDEF == te_read_file_to_buf(text_qrels_file,
-                                     "trec_eval.get_qrels_jg", "qrels file",
-                                     &trec_qrels_buf, &size))
+    /* Read and validate entire file */
+    if (UNDEF == te_read_input_file(text_qrels_file,
+                                    "trec_eval.get_qrels_jg", "qrels file",
+                                    "judgments",
+                                    &trec_qrels_buf, &buf_start))
         return (UNDEF);
-
-    if (UNDEF == te_check_nul(trec_qrels_buf, size,
-                              "trec_eval.get_qrels_jg", "qrels file",
-                              text_qrels_file)) {
-        Free(trec_qrels_buf);
-        trec_qrels_buf = NULL;
-        return (UNDEF);
-    }
-
-    buf_start = te_skip_utf8_bom(trec_qrels_buf, size);
-    if (buf_start == trec_qrels_buf + size) {
-        fprintf(stderr,
-                "trec_eval.get_qrels_jg: No judgments in file '%s'\n",
-                text_qrels_file);
-        Free(trec_qrels_buf);
-        trec_qrels_buf = NULL;
-        return (UNDEF);
-    }
-
-    if (UNDEF == te_check_bare_cr(buf_start,
-                                  (size_t) (trec_qrels_buf + size - buf_start),
-                                  "trec_eval.get_qrels_jg", "qrels file",
-                                  text_qrels_file)) {
-        Free(trec_qrels_buf);
-        trec_qrels_buf = NULL;
-        return (UNDEF);
-    }
-
-    /* Append ending newline if not present, Append NULL terminator */
-    if (trec_qrels_buf[size - 1] != '\n') {
-        trec_qrels_buf[size] = '\n';
-        size++;
-    }
-    trec_qrels_buf[size] = '\0';
 
     /* Count number of non-comment lines in file */
     num_lines = 0;

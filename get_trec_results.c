@@ -90,7 +90,7 @@ te_get_trec_results(EPI * epi, char *text_results_file,
         if (NULL == results_file ||
             0 != _fseeki64(results_file, 0, SEEK_END) ||
             0 >= (file_size = _ftelli64(results_file)) ||
-            (unsigned __int64) file_size > (size_t) -1 - 2 ||
+            (unsigned __int64) file_size > SIZE_MAX - 2 ||
             0 != _fseeki64(results_file, 0, SEEK_SET)) {
             if (NULL != results_file)
                 (void) fclose(results_file);
@@ -134,7 +134,7 @@ te_get_trec_results(EPI * epi, char *text_results_file,
 #else
         if (-1 == (fd = open(text_results_file, 0)) ||
             0 >= (file_size = lseek(fd, (off_t) 0, SEEK_END)) ||
-            (uintmax_t) file_size > (uintmax_t) ((size_t) -1 - 2)) {
+            (uintmax_t) file_size > (uintmax_t) (SIZE_MAX - 2)) {
             if (fd != -1)
                 (void) close(fd);
             fprintf(stderr,
@@ -236,50 +236,11 @@ te_get_trec_results(EPI * epi, char *text_results_file,
         trec_results_buf = new_buf;
     }
 
-    if (size == 0) {
-        if (trec_results_buf != NULL) {
-            Free(trec_results_buf);
-            trec_results_buf = NULL;
-        }
-        fprintf(stderr,
-                "trec_eval.get_results: No results in file '%s'\n",
-                text_results_file);
+    if (UNDEF == te_prepare_input_buf(&trec_results_buf, size,
+                                      "trec_eval.get_results", "results file",
+                                      "results", text_results_file,
+                                      &buf_start))
         return (UNDEF);
-    }
-
-    if (UNDEF == te_check_nul(trec_results_buf, size,
-                              "trec_eval.get_results", "results file",
-                              text_results_file)) {
-        Free(trec_results_buf);
-        trec_results_buf = NULL;
-        return (UNDEF);
-    }
-
-    buf_start = te_skip_utf8_bom(trec_results_buf, size);
-    if (buf_start == trec_results_buf + size) {
-        fprintf(stderr,
-                "trec_eval.get_results: No results in file '%s'\n",
-                text_results_file);
-        Free(trec_results_buf);
-        trec_results_buf = NULL;
-        return (UNDEF);
-    }
-
-    if (UNDEF == te_check_bare_cr(buf_start,
-                                  (size_t) (trec_results_buf + size - buf_start),
-                                  "trec_eval.get_results", "results file",
-                                  text_results_file)) {
-        Free(trec_results_buf);
-        trec_results_buf = NULL;
-        return (UNDEF);
-    }
-
-    /* Append ending newline if not present, Append NULL terminator */
-    if (trec_results_buf[size - 1] != '\n') {
-        trec_results_buf[size] = '\n';
-        size++;
-    }
-    trec_results_buf[size] = '\0';
 
     /* Count number of non-comment lines in file */
     num_lines = 0;

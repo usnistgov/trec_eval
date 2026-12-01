@@ -68,7 +68,6 @@ int
 te_get_zscores(const EPI * epi, const char *zscores_file,
                ALL_ZSCORES * all_zscores)
 {
-    size_t size = 0;
     char *buf_start;
     char *ptr;
     char *current_qid;
@@ -85,45 +84,12 @@ te_get_zscores(const EPI * epi, const char *zscores_file,
     ZSCORE_QID *text_zscores_ptr;
     ZSCORES *zscores_ptr;
 
-    /* Read entire file into memory */
-    if (UNDEF == te_read_file_to_buf(zscores_file,
-                                     "trec_eval.get_zscores", "zscores file",
-                                     &trec_zscores_buf, &size))
+    /* Read and validate entire file */
+    if (UNDEF == te_read_input_file(zscores_file,
+                                    "trec_eval.get_zscores", "zscores file",
+                                    "zscores",
+                                    &trec_zscores_buf, &buf_start))
         return (UNDEF);
-
-    if (UNDEF == te_check_nul(trec_zscores_buf, size,
-                              "trec_eval.get_zscores", "zscores file",
-                              zscores_file)) {
-        Free(trec_zscores_buf);
-        trec_zscores_buf = NULL;
-        return (UNDEF);
-    }
-
-    buf_start = te_skip_utf8_bom(trec_zscores_buf, size);
-    if (buf_start == trec_zscores_buf + size) {
-        fprintf(stderr,
-                "trec_eval.get_zscores: No zscores in file '%s'\n",
-                zscores_file);
-        Free(trec_zscores_buf);
-        trec_zscores_buf = NULL;
-        return (UNDEF);
-    }
-
-    if (UNDEF == te_check_bare_cr(buf_start,
-                                  (size_t) (trec_zscores_buf + size - buf_start),
-                                  "trec_eval.get_zscores", "zscores file",
-                                  zscores_file)) {
-        Free(trec_zscores_buf);
-        trec_zscores_buf = NULL;
-        return (UNDEF);
-    }
-
-    /* Append ending newline if not present, Append NULL terminator */
-    if (trec_zscores_buf[size - 1] != '\n') {
-        trec_zscores_buf[size] = '\n';
-        size++;
-    }
-    trec_zscores_buf[size] = '\0';
 
     /* Count number of lines in file */
     num_lines = 0;

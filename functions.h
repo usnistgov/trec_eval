@@ -25,19 +25,17 @@ int validate_gain_params(const PARAMS * params, int allow_p, int allow_gains);
 int setup_gains(const TREC_MEAS * tm, const RES_RELS * res_rels, GAINS * gains);
 double get_gain(const long rel_level, const GAINS * gains);
 int comp_rel_gain(const void * ptr1, const void * ptr2);
-/* Functions for converting strings to numbers, with warnings for unexpected inputs */
+/* Input reading, validation, and numeric conversion helpers (input_utils.c) */
 long str_to_long(const char * str, int * error);
 double str_to_double(const char * str, int allow_inf, int * error);
-int te_read_file_to_buf(const char *filename, const char *func_name,
-                        const char *file_desc, char **buf_out,
-                        size_t *size_out);
-int te_check_nul(const char *buf, size_t size,
-                 const char *func_name, const char *file_desc,
-                 const char *filename);
-int te_check_bare_cr(const char *buf, size_t size,
-                     const char *func_name, const char *file_desc,
-                     const char *filename);
-char *te_skip_utf8_bom(char *buf, size_t size);
+int te_prepare_input_buf(char **buf_ptr, size_t size,
+                         const char *func_name, const char *file_desc,
+                         const char *empty_desc, const char *filename,
+                         char **start_out);
+int te_read_input_file(const char *filename,
+                       const char *func_name, const char *file_desc,
+                       const char *empty_desc,
+                       char **buf_out, char **start_out);
 
 /* ------------------- Generic Routines for Measures ------------------------ */
 
