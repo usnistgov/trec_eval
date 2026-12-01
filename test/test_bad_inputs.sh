@@ -188,4 +188,45 @@ val=$("$BIN" -R prefs -m prefs_num_prefs_poss "$TMPDIR/crlf.prefs" "$TMPDIR/crlf
 val=$("$BIN" -q -Z "$TMPDIR/crlf.zscores" -m map "$TMPDIR/crlf.qrels" "$TMPDIR/crlf.run" | awk '$2 == "1" {print $3}')
 [ "$val" = "1.3333" ] || fail "crlf zscores expected Zmap 1.3333, got $val"
 
+# Item 8: Blank lines and indented '#' comments must be skipped across all readers
+printf '1 0 d1 1\n1 0 d2 0\n\n   \n1 0 d3 2\n' >"$TMPDIR/blank.qrels"
+printf '1 0 d1 1\n1 0 d2 0\n  # x y 1\n1 0 d3 2\n' >"$TMPDIR/indent.qrels"
+printf '1 A 0 d1 1\n1 A 0 d2 0\n\n  # x y z 1\n1 A 0 d3 2\n' >"$TMPDIR/blank.prefs"
+printf '\n  # comment\n1 map 0.5 0.25\n\n' >"$TMPDIR/blank.zscores"
+printf '\n   \n  # only\n' >"$TMPDIR/blank-only"
+
+val=$("$BIN" -m num_rel "$TMPDIR/blank.qrels" "$TMPDIR/a.run" | awk '{print $3}')
+[ "$val" = "2" ] || fail "blank.qrels expected num_rel 2, got $val"
+val=$("$BIN" -m num_rel "$TMPDIR/indent.qrels" "$TMPDIR/a.run" | awk '{print $3}')
+[ "$val" = "2" ] || fail "indent.qrels expected num_rel 2, got $val"
+val=$("$BIN" -c -m map "$TMPDIR/indent.qrels" "$TMPDIR/a.run" | awk '{print $3}')
+[ "$val" = "0.8333" ] || fail "indent.qrels -c expected map 0.8333, got $val"
+
+val=$("$BIN" -R qrels_jg -m map_avgjg "$TMPDIR/blank.qrels" "$TMPDIR/a.run" | awk '{print $3}')
+[ "$val" = "0.8333" ] || fail "blank.qrels qrels_jg expected 0.8333, got $val"
+val=$("$BIN" -R qrels_jg -m map_avgjg "$TMPDIR/indent.qrels" "$TMPDIR/a.run" | awk '{print $3}')
+[ "$val" = "0.8333" ] || fail "indent.qrels qrels_jg expected 0.8333, got $val"
+
+val=$("$BIN" -R qrels_prefs -m prefs_num_prefs_poss "$TMPDIR/blank.qrels" "$TMPDIR/a.run" | awk '{print $3}')
+[ "$val" = "3" ] || fail "blank.qrels qrels_prefs expected 3, got $val"
+val=$("$BIN" -R qrels_prefs -m prefs_num_prefs_poss "$TMPDIR/indent.qrels" "$TMPDIR/a.run" | awk '{print $3}')
+[ "$val" = "3" ] || fail "indent.qrels qrels_prefs expected 3, got $val"
+
+val=$("$BIN" -R prefs -m prefs_num_prefs_poss "$TMPDIR/blank.prefs" "$TMPDIR/a.run" | awk '{print $3}')
+[ "$val" = "3" ] || fail "blank.prefs expected 3, got $val"
+
+val=$("$BIN" -q -Z "$TMPDIR/blank.zscores" -m map "$TMPDIR/a.qrels" "$TMPDIR/a.run" | awk '$2 == "1" {print $3}')
+[ "$val" = "1.3333" ] || fail "blank.zscores expected Zmap 1.3333, got $val"
+
+expect_fail 2 "trec_eval.get_qrels: No judgments in file" \
+    "$BIN" -m num_rel "$TMPDIR/blank-only" "$TMPDIR/a.run"
+expect_fail 2 "trec_eval.get_qrels_jg: No judgments in file" \
+    "$BIN" -R qrels_jg -m map_avgjg "$TMPDIR/blank-only" "$TMPDIR/a.run"
+expect_fail 2 "trec_eval.get_qrels_prefs: No prefs in file" \
+    "$BIN" -R qrels_prefs -m prefs_simp "$TMPDIR/blank-only" "$TMPDIR/a.run"
+expect_fail 2 "trec_eval.get_prefs: No prefs in file" \
+    "$BIN" -R prefs -m prefs_simp "$TMPDIR/blank-only" "$TMPDIR/a.run"
+expect_fail 2 "trec_eval.get_zscores: No zscores in file" \
+    "$BIN" -q -Z "$TMPDIR/blank-only" -m map "$TMPDIR/a.qrels" "$TMPDIR/a.run"
+
 echo "test_bad_inputs.sh passed"

@@ -314,11 +314,18 @@ int te_get_qrels(EPI *epi, char *text_qrels_file, ALL_REL_INFO *all_rel_info)
     line_no = 1;
     ptr = buf_start;
     while (*ptr) {
-		if (*ptr == '#') {
-			ptr = index(ptr, '\n') + 1;
-			line_no++;
-			continue;
-		}
+        /* Ignore blank lines and comments (including indented comments) */
+        while (*ptr && *ptr != '\n' && isspace((unsigned char)*ptr))
+            ptr++;
+        if (*ptr == '\n') {
+            ptr++;
+            line_no++;
+            continue;
+        } else if (*ptr == '#') {
+            ptr = index(ptr, '\n') + 1;
+            line_no++;
+            continue;
+        }
 		if (UNDEF == parse_qrels_line (&ptr, &line_ptr->qid,
 									   &line_ptr->docno, &line_ptr->rel)) {
 			fprintf (stderr, "trec_eval.get_qrels: Malformed line %ld\n",
