@@ -14,7 +14,6 @@
 #include <stdint.h>
 #include <sys/types.h>
 
-#define MAXLINE 10000
 /* Read all retrieved results information from trec_results_file.
 Read text tuples from trec_results_file of the form
      030  Q0  ZF08-175-870  0   4238   prise1
@@ -172,23 +171,76 @@ te_get_trec_results(EPI * epi, char *text_results_file,
 #endif
     } else {
         size_t capacity = 4096;
-        size = 0; 
-        trec_results_buf = malloc(capacity * sizeof (char));
-        char lineBuffer[MAXLINE];
-        while (fgets(lineBuffer,MAXLINE,stdin) != NULL) {
-            for (int i = 0; i < strlen(lineBuffer); i++) {
-                trec_results_buf[size] = lineBuffer[i];
-                if (++size == capacity) {
-                    long newcap = (capacity *= 2) * sizeof (char);
-                    trec_results_buf = realloc(trec_results_buf, newcap);
-                }
-            }
+        char *new_buf;
+        size = 0;
+        trec_results_buf = malloc(capacity);
+        if (trec_results_buf == NULL) {
+            fprintf(stderr,
+                    "trec_eval.get_results: Cannot allocate buffer for '%s'\n",
+                    text_results_file);
+            return (UNDEF);
         }
-        trec_results_buf = realloc(trec_results_buf, (size + 3) * sizeof (char));
-        trec_results_buf[size] = '\0';
+        for (;;) {
+            size_t avail = capacity - size;
+            size_t n = fread(trec_results_buf + size, 1, avail, stdin);
+            size += n;
+            if (n < avail) {
+                if (ferror(stdin)) {
+                    Free(trec_results_buf);
+                    trec_results_buf = NULL;
+                    fprintf(stderr,
+                            "trec_eval.get_results: Cannot read results file '%s'\n",
+                            text_results_file);
+                    return (UNDEF);
+                }
+                break;
+            }
+            if (capacity > (SIZE_MAX - 2) / 2) {
+                Free(trec_results_buf);
+                trec_results_buf = NULL;
+                fprintf(stderr,
+                        "trec_eval.get_results: Results file '%s' too large\n",
+                        text_results_file);
+                return (UNDEF);
+            }
+            capacity *= 2;
+            new_buf = realloc(trec_results_buf, capacity);
+            if (new_buf == NULL) {
+                Free(trec_results_buf);
+                trec_results_buf = NULL;
+                fprintf(stderr,
+                        "trec_eval.get_results: Cannot allocate buffer for '%s'\n",
+                        text_results_file);
+                return (UNDEF);
+            }
+            trec_results_buf = new_buf;
+        }
+        /* Ensure room for optional trailing '\n' and terminating '\0' */
+        if (size > SIZE_MAX - 2) {
+            Free(trec_results_buf);
+            trec_results_buf = NULL;
+            fprintf(stderr,
+                    "trec_eval.get_results: Results file '%s' too large\n",
+                    text_results_file);
+            return (UNDEF);
+        }
+        new_buf = realloc(trec_results_buf, size + 2);
+        if (new_buf == NULL) {
+            Free(trec_results_buf);
+            trec_results_buf = NULL;
+            fprintf(stderr,
+                    "trec_eval.get_results: Cannot allocate buffer for '%s'\n",
+                    text_results_file);
+            return (UNDEF);
+        }
+        trec_results_buf = new_buf;
     }
 
     if (size == 0) {
+        if (trec_results_buf != NULL) {
+            Free(trec_results_buf);
+            trec_results_buf = NULL;
+        }
         fprintf(stderr,
                 "trec_eval.get_results: No results in file '%s'\n",
                 text_results_file);

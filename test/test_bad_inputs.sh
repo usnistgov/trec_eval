@@ -229,4 +229,27 @@ expect_fail 2 "trec_eval.get_prefs: No prefs in file" \
 expect_fail 2 "trec_eval.get_zscores: No zscores in file" \
     "$BIN" -q -Z "$TMPDIR/blank-only" -m map "$TMPDIR/a.qrels" "$TMPDIR/a.run"
 
+# Item 10: Reading results from stdin ('-') must preserve bytes for NUL/CR checks
+printf '1 Q0 d1 1 3 r\n1 Q0 d2\000x 2 2 r\n1 Q0 d3 3 1 r\n' >"$TMPDIR/nul-mid.run"
+rc=0
+"$BIN" -q -m num_ret -m relstring "$TMPDIR/a.qrels" - <"$TMPDIR/nul-mid.run" >"$TMPDIR/out" 2>"$TMPDIR/err" || rc=$?
+[ "$rc" -eq 2 ] || fail "stdin nul-mid.run expected exit 2, got $rc"
+grep -q "trec_eval.get_results: NUL character .* at line 2, column 8" "$TMPDIR/err" \
+    || fail "stdin nul-mid.run expected NUL error at line 2, column 8, got: $(cat "$TMPDIR/err")"
+
+rc=0
+"$BIN" -q -m num_ret -m relstring "$TMPDIR/a.qrels" - <"$TMPDIR/nul-line.run" >"$TMPDIR/out" 2>"$TMPDIR/err" || rc=$?
+[ "$rc" -eq 2 ] || fail "stdin nul-line.run expected exit 2, got $rc"
+grep -q "trec_eval.get_results: NUL character .* at line 2, column 1" "$TMPDIR/err" \
+    || fail "stdin nul-line.run expected NUL error at line 2, column 1, got: $(cat "$TMPDIR/err")"
+
+out=$("$BIN" -q -m num_ret -m relstring "$TMPDIR/a.qrels" - <"$TMPDIR/a.run")
+echo "$out" | grep -q "num_ret.*3" || fail "stdin a.run expected num_ret 3, got: $out"
+echo "$out" | grep -q "'102'" || fail "stdin a.run expected relstring '102', got: $out"
+
+# Also verify stdin larger than initial 4096-byte buffer grows cleanly
+awk 'BEGIN { for (i = 1; i <= 300; i++) printf "1 Q0 d%d %d %d r\n", i, i, 1000 - i }' >"$TMPDIR/big-stdin.run"
+val=$("$BIN" -m num_ret "$TMPDIR/a.qrels" - <"$TMPDIR/big-stdin.run" | awk '{print $3}')
+[ "$val" = "300" ] || fail "stdin big-stdin.run expected num_ret 300, got $val"
+
 echo "test_bad_inputs.sh passed"
