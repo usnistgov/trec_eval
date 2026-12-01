@@ -154,6 +154,8 @@ te_get_zscores(const EPI * epi, const char *zscores_file,
             fprintf(stderr, "trec_eval.get_zscores: Malformed line %ld\n",
                     line_no);
             Free(lines);
+            Free(trec_zscores_buf);
+            trec_zscores_buf = NULL;
             return (UNDEF);
         }
         line_ptr->mean = str_to_double(mean_str, FALSE, &error);
@@ -161,6 +163,8 @@ te_get_zscores(const EPI * epi, const char *zscores_file,
             fprintf(stderr, "trec_eval.get_zscores: Unusable mean '%s' on line %ld\n",
                     mean_str, line_no);
             Free(lines);
+            Free(trec_zscores_buf);
+            trec_zscores_buf = NULL;
             return (UNDEF);
         }
         line_ptr->stddev = str_to_double(stddev_str, FALSE, &error);
@@ -168,6 +172,16 @@ te_get_zscores(const EPI * epi, const char *zscores_file,
             fprintf(stderr, "trec_eval.get_zscores: Unusable stddev '%s' on line %ld\n",
                     stddev_str, line_no);
             Free(lines);
+            Free(trec_zscores_buf);
+            trec_zscores_buf = NULL;
+            return (UNDEF);
+        }
+        if (line_ptr->stddev < 0.0) {
+            fprintf(stderr, "trec_eval.get_zscores: Negative stddev '%s' on line %ld\n",
+                    stddev_str, line_no);
+            Free(lines);
+            Free(trec_zscores_buf);
+            trec_zscores_buf = NULL;
             return (UNDEF);
         }
         line_ptr++;

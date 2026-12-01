@@ -264,4 +264,21 @@ rc=0
 grep -q "Cannot read results file '-missing.run'" "$TMPDIR/err" \
     || fail "-missing.run expected Cannot read error, got: $(cat "$TMPDIR/err")"
 
+# Item 12: zscores reader must reject non-numeric, NaN, and negative stddev (while allowing 0)
+printf '1 map abc 1\n' >"$TMPDIR/abc.zscores"
+printf '1 map nan 1\n' >"$TMPDIR/nan.zscores"
+printf '1 map 0.5 -0.25\n' >"$TMPDIR/neg.zscores"
+printf '1 map 0.8333 0.0\n' >"$TMPDIR/zero.zscores"
+
+expect_fail 2 "trec_eval.get_zscores: Unusable mean 'abc' on line 1" \
+    "$BIN" -q -Z "$TMPDIR/abc.zscores" -m map "$TMPDIR/a.qrels" "$TMPDIR/a.run"
+expect_fail 2 "trec_eval.get_zscores: Unusable mean 'nan' on line 1" \
+    "$BIN" -q -Z "$TMPDIR/nan.zscores" -m map "$TMPDIR/a.qrels" "$TMPDIR/a.run"
+expect_fail 2 "trec_eval.get_zscores: Negative stddev '-0.25' on line 1" \
+    "$BIN" -q -Z "$TMPDIR/neg.zscores" -m map "$TMPDIR/a.qrels" "$TMPDIR/a.run"
+
+# stddev == 0.0 is valid (e.g. constant measure across reference runs)
+"$BIN" -q -Z "$TMPDIR/zero.zscores" -m map "$TMPDIR/a.qrels" "$TMPDIR/a.run" >"$TMPDIR/out" 2>"$TMPDIR/err" \
+    || fail "zero.zscores should exit 0, stderr: $(cat "$TMPDIR/err")"
+
 echo "test_bad_inputs.sh passed"
