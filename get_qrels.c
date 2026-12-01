@@ -12,6 +12,7 @@
 #include "functions.h"
 #include <ctype.h>
 #include <errno.h>
+#include <stdint.h>
 #include <string.h>
 
 /*
@@ -74,6 +75,88 @@ double str_to_double(const char * str, int allow_inf, int * error) {
         fprintf(stderr, "Warning, value `%s' partially read as `%g'.\n", str, value);
     }
     return value;
+}
+
+/*
+ * Read an entire file into a newly malloc'd buffer with 2 extra bytes
+ * reserved for an optional trailing '\n' and terminating '\0'.
+ * Supports files >= 2 GiB on 64-bit POSIX and Windows.
+ */
+int te_read_file_to_buf(const char *filename, const char *func_name,
+                        const char *file_desc, char **buf_out,
+                        size_t *size_out)
+{
+    FILE *fd;
+    char *buf;
+    size_t size;
+    size_t bytes_read = 0;
+#ifdef _WIN32
+    __int64 file_size;
+#else
+    off_t file_size;
+#endif
+
+    *buf_out = NULL;
+    *size_out = 0;
+
+    fd = fopen(filename, "rb");
+    if (fd == NULL) {
+        fprintf(stderr, "%s: Cannot read %s '%s'\n",
+                func_name, file_desc, filename);
+        return (UNDEF);
+    }
+#ifdef _WIN32
+    if (_fseeki64(fd, 0, SEEK_END) != 0 ||
+        (file_size = _ftelli64(fd)) <= 0 ||
+        (unsigned __int64)file_size > (size_t)-1 - 2 ||
+        _fseeki64(fd, 0, SEEK_SET) != 0)
+#else
+    if (fseeko(fd, 0, SEEK_END) != 0 ||
+        (file_size = ftello(fd)) <= 0 ||
+        (uintmax_t)file_size > (uintmax_t)((size_t)-1 - 2) ||
+        fseeko(fd, 0, SEEK_SET) != 0)
+#endif
+    {
+        (void)fclose(fd);
+        fprintf(stderr, "%s: Cannot read %s '%s'\n",
+                func_name, file_desc, filename);
+        return (UNDEF);
+    }
+
+    size = (size_t)file_size;
+    buf = malloc(size + 2);
+    if (buf == NULL) {
+        (void)fclose(fd);
+        fprintf(stderr, "%s: Cannot read %s '%s'\n",
+                func_name, file_desc, filename);
+        return (UNDEF);
+    }
+
+    while (bytes_read < size) {
+        size_t remaining = size - bytes_read;
+        size_t chunk = remaining < (64UL * 1024 * 1024)
+            ? remaining : (64UL * 1024 * 1024);
+        size_t n = fread(buf + bytes_read, 1, chunk, fd);
+        if (n == 0) {
+            (void)fclose(fd);
+            Free(buf);
+            fprintf(stderr, "%s: Cannot read %s '%s'\n",
+                    func_name, file_desc, filename);
+            return (UNDEF);
+        }
+        bytes_read += n;
+    }
+
+    if (fclose(fd) != 0) {
+        Free(buf);
+        fprintf(stderr, "%s: Cannot read %s '%s'\n",
+                func_name, file_desc, filename);
+        return (UNDEF);
+    }
+
+    *buf_out = buf;
+    *size_out = size;
+    return (0);
 }
 
 static void compute_line_col(const char *buf, const char *pos,
@@ -218,15 +301,14 @@ static REL_INFO *rel_info_pool = NULL;
 
 int te_get_qrels(EPI *epi, char *text_qrels_file, ALL_REL_INFO *all_rel_info)
 {
-    FILE *fd;
-    int size = 0;
+    size_t size = 0;
     char *buf_start;
     char *ptr;
     char *current_qid;
-    long i;
+    size_t i;
     LINES *lines;
     LINES *line_ptr;
-    long num_lines;
+    size_t num_lines;
     long line_no;
     long num_qid;
     int error = 0;
@@ -236,20 +318,12 @@ int te_get_qrels(EPI *epi, char *text_qrels_file, ALL_REL_INFO *all_rel_info)
     TEXT_QRELS *text_qrels_ptr;
 
     /* Read entire file into memory */
-    if (!(fd = fopen(text_qrels_file, "rb")) ||
-        fseek(fd, 0L, SEEK_END) != 0 || 0 >= (size = ftell(fd)) ||
-        NULL == (trec_qrels_buf = malloc((unsigned)size + 2)) ||
-        -1 == fseek(fd, 0L, SEEK_SET) ||
-        size != fread(trec_qrels_buf, 1, size, fd) ||
-        -1 == fclose(fd))
-    {
-        fprintf(stderr,
-                "trec_eval.get_qrels: Cannot read qrels file '%s'\n",
-                text_qrels_file);
+    if (UNDEF == te_read_file_to_buf(text_qrels_file,
+                                     "trec_eval.get_qrels", "qrels file",
+                                     &trec_qrels_buf, &size))
         return (UNDEF);
-    }
 
-    if (UNDEF == te_check_nul(trec_qrels_buf, (size_t)size,
+    if (UNDEF == te_check_nul(trec_qrels_buf, size,
                               "trec_eval.get_qrels", "qrels file",
                               text_qrels_file))
     {
@@ -258,7 +332,7 @@ int te_get_qrels(EPI *epi, char *text_qrels_file, ALL_REL_INFO *all_rel_info)
         return (UNDEF);
     }
 
-    buf_start = te_skip_utf8_bom(trec_qrels_buf, (size_t)size);
+    buf_start = te_skip_utf8_bom(trec_qrels_buf, size);
     if (buf_start == trec_qrels_buf + size)
     {
         fprintf(stderr,
@@ -349,7 +423,7 @@ int te_get_qrels(EPI *epi, char *text_qrels_file, ALL_REL_INFO *all_rel_info)
     }
 
     /* Sort all lines by qid, then docno */
-    qsort((char *)lines, (int)num_lines, sizeof(LINES), comp_lines_qid_docno);
+    qsort((char *)lines, num_lines, sizeof(LINES), comp_lines_qid_docno);
 
     /* Go through lines and count number of qid */
     num_qid = 1;

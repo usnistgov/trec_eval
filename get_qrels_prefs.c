@@ -111,15 +111,14 @@ int
 te_get_qrels_prefs(EPI * epi, char *text_prefs_file,
                    ALL_REL_INFO * all_rel_info)
 {
-    FILE* fd;
-    int size = 0;
+    size_t size = 0;
     char *buf_start;
     char *ptr;
     char *current_qid;
-    long i;
+    size_t i;
     LINES *lines;
     LINES *line_ptr;
-    long num_lines;
+    size_t num_lines;
     long line_no;
     long num_qid;
     char *rel_str = NULL;
@@ -130,19 +129,12 @@ te_get_qrels_prefs(EPI * epi, char *text_prefs_file,
     TEXT_PREFS *text_prefs_ptr;
 
     /* Read entire file into memory */
-    if (!(fd = fopen (text_prefs_file, "rb")) ||
-        fseek (fd, 0L, SEEK_END) != 0 || 0 >= (size = ftell(fd)) ||
-        NULL == (trec_prefs_buf = malloc ((unsigned) size+2)) ||
-        -1 == fseek (fd, 0L, SEEK_SET) ||
-        size != fread (trec_prefs_buf, 1, size, fd) ||
-        -1 == fclose (fd)) {
-        fprintf (stderr,
-		 "trec_eval.get_qrels_prefs: Cannot read prefs file '%s'\n",
-		 text_prefs_file);
+    if (UNDEF == te_read_file_to_buf(text_prefs_file,
+                                     "trec_eval.get_qrels_prefs", "prefs file",
+                                     &trec_prefs_buf, &size))
         return (UNDEF);
-    }
 
-    if (UNDEF == te_check_nul(trec_prefs_buf, (size_t) size,
+    if (UNDEF == te_check_nul(trec_prefs_buf, size,
                               "trec_eval.get_qrels_prefs", "prefs file",
                               text_prefs_file)) {
         Free(trec_prefs_buf);
@@ -150,7 +142,7 @@ te_get_qrels_prefs(EPI * epi, char *text_prefs_file,
         return (UNDEF);
     }
 
-    buf_start = te_skip_utf8_bom(trec_prefs_buf, (size_t) size);
+    buf_start = te_skip_utf8_bom(trec_prefs_buf, size);
     if (buf_start == trec_prefs_buf + size) {
         fprintf(stderr,
                 "trec_eval.get_qrels_prefs: No prefs in file '%s'\n",
@@ -243,7 +235,7 @@ te_get_qrels_prefs(EPI * epi, char *text_prefs_file,
     }
 
     /* Sort all lines by qid, then docno */
-    qsort((char *) lines, (int) num_lines, sizeof(LINES), comp_lines_qid_docno);
+    qsort((char *) lines, num_lines, sizeof(LINES), comp_lines_qid_docno);
 
     /* Go through lines and count number of qid */
     num_qid = 1;

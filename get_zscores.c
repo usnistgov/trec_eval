@@ -68,15 +68,14 @@ int
 te_get_zscores(const EPI * epi, const char *zscores_file,
                ALL_ZSCORES * all_zscores)
 {
-    FILE* fd;
-    int size = 0;
+    size_t size = 0;
     char *buf_start;
     char *ptr;
     char *current_qid;
-    long i;
+    size_t i;
     LINES *lines;
     LINES *line_ptr;
-    long num_lines;
+    size_t num_lines;
     long line_no;
     long num_qid;
     char *mean_str = NULL;
@@ -87,19 +86,12 @@ te_get_zscores(const EPI * epi, const char *zscores_file,
     ZSCORES *zscores_ptr;
 
     /* Read entire file into memory */
-    if (!(fd = fopen (zscores_file, "rb")) ||
-        fseek (fd, 0L, SEEK_END) != 0 || 0 >= (size = ftell(fd)) ||
-        NULL == (trec_zscores_buf = malloc ((unsigned) size+2)) ||
-        -1 == fseek (fd, 0L, SEEK_SET) ||
-        size != fread (trec_zscores_buf, 1, size, fd) ||
-        -1 == fclose (fd)) {
-        fprintf (stderr,
-		 "trec_eval.get_zscores: Cannot read zscores file '%s'\n",
-		 zscores_file);
+    if (UNDEF == te_read_file_to_buf(zscores_file,
+                                     "trec_eval.get_zscores", "zscores file",
+                                     &trec_zscores_buf, &size))
         return (UNDEF);
-    }
 
-    if (UNDEF == te_check_nul(trec_zscores_buf, (size_t) size,
+    if (UNDEF == te_check_nul(trec_zscores_buf, size,
                               "trec_eval.get_zscores", "zscores file",
                               zscores_file)) {
         Free(trec_zscores_buf);
@@ -107,7 +99,7 @@ te_get_zscores(const EPI * epi, const char *zscores_file,
         return (UNDEF);
     }
 
-    buf_start = te_skip_utf8_bom(trec_zscores_buf, (size_t) size);
+    buf_start = te_skip_utf8_bom(trec_zscores_buf, size);
     if (buf_start == trec_zscores_buf + size) {
         fprintf(stderr,
                 "trec_eval.get_zscores: No zscores in file '%s'\n",
@@ -193,7 +185,7 @@ te_get_zscores(const EPI * epi, const char *zscores_file,
     }
 
     /* Sort all lines by qid, then meas */
-    qsort((char *) lines, (int) num_lines, sizeof(LINES), comp_lines_qid_meas);
+    qsort((char *) lines, num_lines, sizeof(LINES), comp_lines_qid_meas);
 
     /* Go through lines and count number of qid */
     num_qid = 1;

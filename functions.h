@@ -14,7 +14,7 @@
 void *te_chk_and_malloc(void *ptr, long *current_bound,
                         const long needed, const size_t size);
 void *te_chk_and_realloc(void *ptr, long *current_bound,
-                         const long needed, const int size);
+                         const long needed, const size_t size);
 /* Functions for dealing with zscores */
 int te_get_zscores(const EPI * epi, const char *zscores_file,
                    ALL_ZSCORES * zscores);
@@ -28,6 +28,9 @@ int comp_rel_gain(const void * ptr1, const void * ptr2);
 /* Functions for converting strings to numbers, with warnings for unexpected inputs */
 long str_to_long(const char * str, int * error);
 double str_to_double(const char * str, int allow_inf, int * error);
+int te_read_file_to_buf(const char *filename, const char *func_name,
+                        const char *file_desc, char **buf_out,
+                        size_t *size_out);
 int te_check_nul(const char *buf, size_t size,
                  const char *func_name, const char *file_desc,
                  const char *filename);
