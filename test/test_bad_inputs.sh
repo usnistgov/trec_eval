@@ -252,4 +252,16 @@ awk 'BEGIN { for (i = 1; i <= 300; i++) printf "1 Q0 d%d %d %d r\n", i, i, 1000 
 val=$("$BIN" -m num_ret "$TMPDIR/a.qrels" - <"$TMPDIR/big-stdin.run" | awk '{print $3}')
 [ "$val" = "300" ] || fail "stdin big-stdin.run expected num_ret 300, got $val"
 
+# Item 11: Only "-" itself reads stdin; paths starting with '-' must open as files
+ABS_BIN="$(cd "$(dirname "$BIN")" && pwd)/$(basename "$BIN")"
+printf '1 Q0 d3 1 3 r\n1 Q0 d2 2 2 r\n1 Q0 d1 3 1 r\n' >"$TMPDIR/-dash.run"
+out=$(cd "$TMPDIR" && "$ABS_BIN" -q -m relstring -- a.qrels -dash.run <a.run)
+echo "$out" | grep -q "'201'" || fail "-dash.run expected relstring '201', got: $out"
+
+rc=0
+(cd "$TMPDIR" && "$ABS_BIN" -q -m relstring -- a.qrels -missing.run <a.run) >"$TMPDIR/out" 2>"$TMPDIR/err" || rc=$?
+[ "$rc" -eq 2 ] || fail "-missing.run expected exit 2, got $rc"
+grep -q "Cannot read results file '-missing.run'" "$TMPDIR/err" \
+    || fail "-missing.run expected Cannot read error, got: $(cat "$TMPDIR/err")"
+
 echo "test_bad_inputs.sh passed"

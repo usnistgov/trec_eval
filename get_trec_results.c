@@ -84,7 +84,7 @@ te_get_trec_results(EPI * epi, char *text_results_file,
     TEXT_RESULTS *text_results_ptr;
 
     /* Read entire file into writable memory */
-    if (text_results_file[0] != '-') {
+    if (strcmp(text_results_file, "-") != 0) {
 #ifdef _WIN32
         results_file = fopen(text_results_file, "rb");
         if (NULL == results_file ||
