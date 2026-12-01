@@ -187,6 +187,15 @@ int te_get_prefs(EPI * epi, char *text_prefs_file, ALL_REL_INFO * all_rel_info)
         return (UNDEF);
     }
 
+    if (UNDEF == te_check_bare_cr(buf_start,
+                                  (size_t) (trec_prefs_buf + size - buf_start),
+                                  "trec_eval.get_prefs", "prefs file",
+                                  text_prefs_file)) {
+        Free(trec_prefs_buf);
+        trec_prefs_buf = NULL;
+        return (UNDEF);
+    }
+
     /* Append ending newline if not present, Append NULL terminator */
     if (trec_prefs_buf[size - 1] != '\n') {
         trec_prefs_buf[size] = '\n';

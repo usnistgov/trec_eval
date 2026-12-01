@@ -145,4 +145,47 @@ expect_fail 2 "trec_eval.get_results: No results in file" \
 expect_fail 2 "trec_eval.get_zscores: No zscores in file" \
     "$BIN" -q -Z "$TMPDIR/bom-only" -m map "$TMPDIR/a.qrels" "$TMPDIR/a.run"
 
+# Item 7: Bare CR must be rejected with exit 2 and location, while CRLF is allowed
+printf '1 Q0 d1 1 3 r\r1 Q0 d2 2 2 r\r1 Q0 d3 3 1 r\r' >"$TMPDIR/cr.run"
+printf '1 Q0 d1 1 3 r\n1 Q0 d2 2 2 r\r1 Q0 d3 3 1 r\n' >"$TMPDIR/mid.run"
+printf '1 Q0 d1 1 3 r\r' >"$TMPDIR/eof-cr.run"
+printf '1 0 d1 1\r1 0 d2 0\r1 0 d3 2\r' >"$TMPDIR/cr.qrels"
+printf '1 A 0 d1 1\r1 A 0 d2 0\r1 A 0 d3 2\r' >"$TMPDIR/cr.prefs"
+printf '1 map 0.5 0.25\r' >"$TMPDIR/cr.zscores"
+
+expect_fail 2 "trec_eval.get_results: Bare CR character .* at line 1, column 14" \
+    "$BIN" -m num_ret -m map "$TMPDIR/a.qrels" "$TMPDIR/cr.run"
+expect_fail 2 "trec_eval.get_results: Bare CR character .* at line 2, column 14" \
+    "$BIN" -m num_ret -m map "$TMPDIR/a.qrels" "$TMPDIR/mid.run"
+expect_fail 2 "trec_eval.get_results: Bare CR character .* at line 1, column 14" \
+    "$BIN" -m num_ret "$TMPDIR/a.qrels" "$TMPDIR/eof-cr.run"
+
+expect_fail 2 "trec_eval.get_qrels: Bare CR character .* at line 1, column 9" \
+    "$BIN" -m num_rel "$TMPDIR/cr.qrels" "$TMPDIR/a.run"
+expect_fail 2 "trec_eval.get_qrels_jg: Bare CR character .* at line 1, column 9" \
+    "$BIN" -R qrels_jg -m map_avgjg "$TMPDIR/cr.qrels" "$TMPDIR/a.run"
+expect_fail 2 "trec_eval.get_qrels_prefs: Bare CR character .* at line 1, column 9" \
+    "$BIN" -R qrels_prefs -m prefs_simp "$TMPDIR/cr.qrels" "$TMPDIR/a.run"
+expect_fail 2 "trec_eval.get_prefs: Bare CR character .* at line 1, column 11" \
+    "$BIN" -R prefs -m prefs_simp "$TMPDIR/cr.prefs" "$TMPDIR/a.run"
+expect_fail 2 "trec_eval.get_zscores: Bare CR character .* at line 1, column 15" \
+    "$BIN" -q -Z "$TMPDIR/cr.zscores" -m map "$TMPDIR/a.qrels" "$TMPDIR/a.run"
+
+# CRLF files must still work across all six readers
+printf '1 Q0 d1 1 3 r\r\n1 Q0 d2 2 2 r\r\n1 Q0 d3 3 1 r\r\n' >"$TMPDIR/crlf.run"
+printf '1 0 d1 1\r\n1 0 d2 0\r\n1 0 d3 2\r\n' >"$TMPDIR/crlf.qrels"
+printf '1 A 0 d1 1\r\n1 A 0 d2 0\r\n1 A 0 d3 2\r\n' >"$TMPDIR/crlf.prefs"
+printf '1 map 0.5 0.25\r\n' >"$TMPDIR/crlf.zscores"
+
+val=$("$BIN" -m map "$TMPDIR/crlf.qrels" "$TMPDIR/crlf.run" | awk '{print $3}')
+[ "$val" = "0.8333" ] || fail "crlf qrels/run expected map 0.8333, got $val"
+val=$("$BIN" -R qrels_jg -m map_avgjg "$TMPDIR/crlf.qrels" "$TMPDIR/crlf.run" | awk '{print $3}')
+[ "$val" = "0.8333" ] || fail "crlf qrels_jg expected map_avgjg 0.8333, got $val"
+val=$("$BIN" -R qrels_prefs -m prefs_num_prefs_poss "$TMPDIR/crlf.qrels" "$TMPDIR/crlf.run" | awk '{print $3}')
+[ "$val" = "3" ] || fail "crlf qrels_prefs expected 3, got $val"
+val=$("$BIN" -R prefs -m prefs_num_prefs_poss "$TMPDIR/crlf.prefs" "$TMPDIR/crlf.run" | awk '{print $3}')
+[ "$val" = "3" ] || fail "crlf prefs expected 3, got $val"
+val=$("$BIN" -q -Z "$TMPDIR/crlf.zscores" -m map "$TMPDIR/crlf.qrels" "$TMPDIR/crlf.run" | awk '$2 == "1" {print $3}')
+[ "$val" = "1.3333" ] || fail "crlf zscores expected Zmap 1.3333, got $val"
+
 echo "test_bad_inputs.sh passed"

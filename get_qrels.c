@@ -76,6 +76,22 @@ double str_to_double(const char * str, int allow_inf, int * error) {
     return value;
 }
 
+static void compute_line_col(const char *buf, const char *pos,
+                             long *line_no, long *col)
+{
+    long line = 1;
+    const char *line_start = buf;
+    const char *p;
+    for (p = buf; p < pos; p++) {
+        if (*p == '\n') {
+            line++;
+            line_start = p + 1;
+        }
+    }
+    *line_no = line;
+    *col = (long)(pos - line_start) + 1;
+}
+
 /*
  * Reject input buffers containing embedded NUL bytes, reporting the 1-based
  * line and column of the first NUL byte.
@@ -86,19 +102,40 @@ int te_check_nul(const char *buf, size_t size,
 {
     const char *nul = memchr(buf, '\0', size);
     if (nul != NULL) {
-        long line_no = 1;
-        const char *line_start = buf;
-        const char *p;
-        for (p = buf; p < nul; p++) {
-            if (*p == '\n') {
-                line_no++;
-                line_start = p + 1;
-            }
-        }
+        long line_no, col;
+        compute_line_col(buf, nul, &line_no, &col);
         fprintf(stderr,
                 "%s: NUL character in %s '%s' at line %ld, column %ld\n",
-                func_name, file_desc, filename, line_no,
-                (long)(nul - line_start) + 1);
+                func_name, file_desc, filename, line_no, col);
+        return (UNDEF);
+    }
+    return (0);
+}
+
+/*
+ * Reject input buffers containing bare CR bytes ('\r' not followed by '\n'),
+ * reporting the 1-based line and column of the first bare CR. CRLF ('\r\n')
+ * line endings are permitted.
+ */
+int te_check_bare_cr(const char *buf, size_t size,
+                     const char *func_name, const char *file_desc,
+                     const char *filename)
+{
+    const char *p = buf;
+    const char *end = buf + size;
+    while (p < end) {
+        const char *cr = memchr(p, '\r', (size_t)(end - p));
+        if (cr == NULL)
+            return (0);
+        if (cr + 1 < end && cr[1] == '\n') {
+            p = cr + 2;
+            continue;
+        }
+        long line_no, col;
+        compute_line_col(buf, cr, &line_no, &col);
+        fprintf(stderr,
+                "%s: Bare CR character in %s '%s' at line %ld, column %ld\n",
+                func_name, file_desc, filename, line_no, col);
         return (UNDEF);
     }
     return (0);
@@ -227,6 +264,16 @@ int te_get_qrels(EPI *epi, char *text_qrels_file, ALL_REL_INFO *all_rel_info)
         fprintf(stderr,
                 "trec_eval.get_qrels: No judgments in file '%s'\n",
                 text_qrels_file);
+        Free(trec_qrels_buf);
+        trec_qrels_buf = NULL;
+        return (UNDEF);
+    }
+
+    if (UNDEF == te_check_bare_cr(buf_start,
+                                  (size_t)(trec_qrels_buf + size - buf_start),
+                                  "trec_eval.get_qrels", "qrels file",
+                                  text_qrels_file))
+    {
         Free(trec_qrels_buf);
         trec_qrels_buf = NULL;
         return (UNDEF);

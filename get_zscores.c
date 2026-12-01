@@ -116,6 +116,15 @@ te_get_zscores(const EPI * epi, const char *zscores_file,
         return (UNDEF);
     }
 
+    if (UNDEF == te_check_bare_cr(buf_start,
+                                  (size_t) (trec_zscores_buf + size - buf_start),
+                                  "trec_eval.get_zscores", "zscores file",
+                                  zscores_file)) {
+        Free(trec_zscores_buf);
+        trec_zscores_buf = NULL;
+        return (UNDEF);
+    }
+
     /* Append ending newline if not present, Append NULL terminator */
     if (trec_zscores_buf[size - 1] != '\n') {
         trec_zscores_buf[size] = '\n';
