@@ -68,14 +68,14 @@ int
 te_get_zscores(const EPI * epi, const char *zscores_file,
                ALL_ZSCORES * all_zscores)
 {
-    FILE* fd;
-    int size = 0;
+    char *buf_start;
     char *ptr;
     char *current_qid;
-    long i;
+    size_t i;
     LINES *lines;
     LINES *line_ptr;
-    long num_lines;
+    size_t num_lines;
+    long line_no;
     long num_qid;
     char *mean_str = NULL;
     char *stddev_str = NULL;
@@ -84,64 +84,88 @@ te_get_zscores(const EPI * epi, const char *zscores_file,
     ZSCORE_QID *text_zscores_ptr;
     ZSCORES *zscores_ptr;
 
-    /* Read entire file into memory */
-    if (!(fd = fopen (zscores_file, "rb")) ||
-        fseek (fd, 0L, SEEK_END) != 0 || 0 >= (size = ftell(fd)) ||
-        NULL == (trec_zscores_buf = malloc ((unsigned) size+2)) ||
-        -1 == fseek (fd, 0L, SEEK_SET) ||
-        size != fread (trec_zscores_buf, 1, size, fd) ||
-        -1 == fclose (fd)) {
-        fprintf (stderr,
-		 "trec_eval.get_zscores: Cannot read zscores file '%s'\n",
-		 zscores_file);
+    /* Read and validate entire file */
+    if (UNDEF == te_read_input_file(zscores_file,
+                                    "trec_eval.get_zscores", "zscores file",
+                                    "zscores",
+                                    &trec_zscores_buf, &buf_start))
         return (UNDEF);
-    }
-
-    /* Append ending newline if not present, Append NULL terminator */
-    if (trec_zscores_buf[size - 1] != '\n') {
-        trec_zscores_buf[size] = '\n';
-        size++;
-    }
-    trec_zscores_buf[size] = '\0';
 
     /* Count number of lines in file */
     num_lines = 0;
-    for (ptr = trec_zscores_buf; *ptr; ptr = index(ptr, '\n') + 1)
+    for (ptr = buf_start; *ptr; ptr = index(ptr, '\n') + 1)
         num_lines++;
 
     /* Get all lines */
     if (NULL == (lines = Malloc(num_lines, LINES)))
         return (UNDEF);
     line_ptr = lines;
-    ptr = trec_zscores_buf;
+    line_no = 1;
+    ptr = buf_start;
     while (*ptr) {
+        /* Ignore blank lines and comments (including indented comments) */
+        while (*ptr && *ptr != '\n' && isspace((unsigned char) *ptr))
+            ptr++;
+        if (*ptr == '\n') {
+            ptr++;
+            line_no++;
+            continue;
+        } else if (*ptr == '#') {
+            ptr = index(ptr, '\n') + 1;
+            line_no++;
+            continue;
+        }
         if (UNDEF == parse_zscore_line(&ptr, &line_ptr->qid, &line_ptr->meas,
                                        &mean_str, &stddev_str)) {
             fprintf(stderr, "trec_eval.get_zscores: Malformed line %ld\n",
-                    (long) (line_ptr - lines + 1));
+                    line_no);
             Free(lines);
+            Free(trec_zscores_buf);
+            trec_zscores_buf = NULL;
             return (UNDEF);
         }
         line_ptr->mean = str_to_double(mean_str, FALSE, &error);
         if (error) {
             fprintf(stderr, "trec_eval.get_zscores: Unusable mean '%s' on line %ld\n",
-                    mean_str, (long) (line_ptr - lines + 1));
+                    mean_str, line_no);
             Free(lines);
+            Free(trec_zscores_buf);
+            trec_zscores_buf = NULL;
             return (UNDEF);
         }
         line_ptr->stddev = str_to_double(stddev_str, FALSE, &error);
         if (error) {
             fprintf(stderr, "trec_eval.get_zscores: Unusable stddev '%s' on line %ld\n",
-                    stddev_str, (long) (line_ptr - lines + 1));
+                    stddev_str, line_no);
             Free(lines);
+            Free(trec_zscores_buf);
+            trec_zscores_buf = NULL;
+            return (UNDEF);
+        }
+        if (line_ptr->stddev < 0.0) {
+            fprintf(stderr, "trec_eval.get_zscores: Negative stddev '%s' on line %ld\n",
+                    stddev_str, line_no);
+            Free(lines);
+            Free(trec_zscores_buf);
+            trec_zscores_buf = NULL;
             return (UNDEF);
         }
         line_ptr++;
+        line_no++;
     }
     num_lines = line_ptr - lines;
+    if (num_lines == 0) {
+        fprintf(stderr,
+                "trec_eval.get_zscores: No zscores in file '%s'\n",
+                zscores_file);
+        Free(lines);
+        Free(trec_zscores_buf);
+        trec_zscores_buf = NULL;
+        return (UNDEF);
+    }
 
     /* Sort all lines by qid, then meas */
-    qsort((char *) lines, (int) num_lines, sizeof(LINES), comp_lines_qid_meas);
+    qsort((char *) lines, num_lines, sizeof(LINES), comp_lines_qid_meas);
 
     /* Go through lines and count number of qid */
     num_qid = 1;

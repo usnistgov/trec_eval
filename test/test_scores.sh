@@ -56,7 +56,7 @@ grep -q "'213'" "$TMPDIR/out" || fail "inf.run expected '213', got: $(cat "$TMPD
 
 assert_succeeds "underflow.run" "$BIN" -q -m relstring "$TMPDIR/abc.qrels" "$TMPDIR/underflow.run"
 grep -q "'123'" "$TMPDIR/out" || fail "underflow.run expected '123', got: $(cat "$TMPDIR/out")"
-[ ! -s "$TMPDIR/err" ] || fail "underflow.run unexpected stderr: $(cat "$TMPDIR/err")"
+grep -q "Warning.*1e-400" "$TMPDIR/err" || fail "underflow.run expected underflow warning, got: $(cat "$TMPDIR/err")"
 
 assert_succeeds "overflow.run" "$BIN" -q -m relstring "$TMPDIR/abc.qrels" "$TMPDIR/overflow.run"
 grep -q "'213'" "$TMPDIR/out" || fail "overflow.run expected '213', got: $(cat "$TMPDIR/out")"

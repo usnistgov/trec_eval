@@ -9,70 +9,8 @@
 #include "sysfunc.h"
 #include "trec_eval.h"
 #include "trec_format.h"
+#include "functions.h"
 #include <ctype.h>
-#include <errno.h>
-
-/*
- * Convert a string to a long, with error checking.
- */
-long str_to_long(const char * str, int * error) {
-    char *endptr = NULL;
-    errno = 0;
-
-    *error = 0;
-    long value = strtol(str, &endptr, 10);
-    if (errno == ERANGE) {
-        /* value is 0 */
-        fprintf(stderr, "Error: value `%s' out of range.\n", str);
-        *error = 1;
-    } else if (endptr == str) {
-        /* value is 0 */
-        fprintf(stderr, "Error: value `%s' could not be parsed.\n", str);
-        *error = 1;
-    } else if (*endptr != '\0') {
-        fprintf(stderr, "Warning, value `%s' partially read as `%ld'.\n", str, value);
-    }
-    return value;
-}
-
-/*
- * Convert a string to a double, with error checking.
- * Rejects unparseable strings and NaN. Infinite values are rejected unless
- * allow_inf is TRUE; overflow warns when allow_inf is TRUE, while
- * underflow (ERANGE with a finite result) is allowed. Trailing characters
- * after a valid number emit a warning.
- */
-double str_to_double(const char * str, int allow_inf, int * error) {
-    char *endptr = NULL;
-    errno = 0;
-
-    *error = FALSE;
-    double value = strtod(str, &endptr);
-    if (endptr == str) {
-        fprintf(stderr, "Error: value `%s' could not be parsed.\n", str);
-        *error = TRUE;
-        return 0.0;
-    }
-    if (isnan(value)) {
-        fprintf(stderr, "Error: value `%s' is NaN.\n", str);
-        *error = TRUE;
-        return 0.0;
-    }
-    if (isinf(value)) {
-        if (!allow_inf) {
-            fprintf(stderr, "Error: value `%s' is infinite or out of range.\n", str);
-            *error = TRUE;
-            return 0.0;
-        }
-        if (errno == ERANGE) {
-            fprintf(stderr, "Warning, value `%s' overflowed to `%g'.\n", str, value);
-        }
-    }
-    if (*endptr != '\0') {
-        fprintf(stderr, "Warning, value `%s' partially read as `%g'.\n", str, value);
-    }
-    return value;
-}
 
 /* Read all relevance information from text_qrels_file.
 Relevance for each docno to qid is determined from text_qrels_file, which
@@ -136,16 +74,14 @@ static REL_INFO *rel_info_pool = NULL;
 
 int te_get_qrels(EPI *epi, char *text_qrels_file, ALL_REL_INFO *all_rel_info)
 {
-    FILE *fd;
-    int size = 0;
+    char *buf_start;
     char *ptr;
     char *current_qid;
-    long i;
+    size_t i;
     LINES *lines;
     LINES *line_ptr;
-    long num_lines;
+    size_t num_lines;
     long line_no;
-    long current_column;
     long num_qid;
     int error = 0;
     /* current pointers into static pools above */
@@ -153,59 +89,52 @@ int te_get_qrels(EPI *epi, char *text_qrels_file, ALL_REL_INFO *all_rel_info)
     TEXT_QRELS_INFO *text_info_ptr;
     TEXT_QRELS *text_qrels_ptr;
 
-    /* Read entire file into memory */
-    if (!(fd = fopen(text_qrels_file, "rb")) ||
-        fseek(fd, 0L, SEEK_END) != 0 || 0 >= (size = ftell(fd)) ||
-        NULL == (trec_qrels_buf = malloc((unsigned)size + 2)) ||
-        -1 == fseek(fd, 0L, SEEK_SET) ||
-        size != fread(trec_qrels_buf, 1, size, fd) ||
-        -1 == fclose(fd))
-    {
-        fprintf(stderr,
-                "trec_eval.get_qrels: Cannot read qrels file '%s'\n",
-                text_qrels_file);
+    /* Read and validate entire file */
+    if (UNDEF == te_read_input_file(text_qrels_file,
+                                    "trec_eval.get_qrels", "qrels file",
+                                    "judgments",
+                                    &trec_qrels_buf, &buf_start))
         return (UNDEF);
-    }
-
-    /* Append ending newline if not present, Append NULL terminator */
-    if (trec_qrels_buf[size - 1] != '\n')
-    {
-        trec_qrels_buf[size] = '\n';
-        size++;
-    }
-    trec_qrels_buf[size] = '\0';
 
     /* Count number of non-comment lines in file */
     num_lines = 0;
-    current_column = 0;
-	ptr = trec_qrels_buf;
-	do {
-		if (*ptr == '\n') {
-			num_lines++;
-            current_column = 0;
-        }
-        else if (current_column == 0 && *ptr == '#') {
-			/* skip to end of line */
-			ptr = index(ptr, '\n');
-		}
-		if (*ptr != '\0') {
-			ptr++;
-            current_column++;
-        }
-	} while (*ptr != '\0');
+    ptr = buf_start;
+    while (*ptr != '\0')
+    {
+        if (*ptr != '#')
+            num_lines++;
+        ptr = index(ptr, '\n') + 1;
+    }
+
+    if (num_lines == 0)
+    {
+        fprintf(stderr,
+                "trec_eval.get_qrels: No judgments in file '%s'\n",
+                text_qrels_file);
+        Free(trec_qrels_buf);
+        trec_qrels_buf = NULL;
+        return (UNDEF);
+    }
 
     /* Get all lines */
     if (NULL == (lines = Malloc(num_lines, LINES)))
         return (UNDEF);
     line_ptr = lines;
     line_no = 1;
-    ptr = trec_qrels_buf;
+    ptr = buf_start;
     while (*ptr) {
-		if (*ptr == '#') {
-			ptr = index(ptr, '\n') + 1;
-			line_no++;
-			continue;
-		}
+        /* Ignore blank lines and comments (including indented comments) */
+        while (*ptr && *ptr != '\n' && isspace((unsigned char)*ptr))
+            ptr++;
+        if (*ptr == '\n') {
+            ptr++;
+            line_no++;
+            continue;
+        } else if (*ptr == '#') {
+            ptr = index(ptr, '\n') + 1;
+            line_no++;
+            continue;
+        }
 		if (UNDEF == parse_qrels_line (&ptr, &line_ptr->qid,
 									   &line_ptr->docno, &line_ptr->rel)) {
 			fprintf (stderr, "trec_eval.get_qrels: Malformed line %ld\n",
@@ -217,9 +146,19 @@ int te_get_qrels(EPI *epi, char *text_qrels_file, ALL_REL_INFO *all_rel_info)
 		line_no++;
     }
     num_lines = line_ptr - lines;
+    if (num_lines == 0)
+    {
+        fprintf(stderr,
+                "trec_eval.get_qrels: No judgments in file '%s'\n",
+                text_qrels_file);
+        Free(lines);
+        Free(trec_qrels_buf);
+        trec_qrels_buf = NULL;
+        return (UNDEF);
+    }
 
     /* Sort all lines by qid, then docno */
-    qsort((char *)lines, (int)num_lines, sizeof(LINES), comp_lines_qid_docno);
+    qsort((char *)lines, num_lines, sizeof(LINES), comp_lines_qid_docno);
 
     /* Go through lines and count number of qid */
     num_qid = 1;

@@ -11,9 +11,9 @@
 #include "trec_format.h"
 #include "functions.h"
 #include <ctype.h>
+#include <stdint.h>
 #include <sys/types.h>
 
-#define MAXLINE 10000
 /* Read all retrieved results information from trec_results_file.
 Read text tuples from trec_results_file of the form
      030  Q0  ZF08-175-870  0   4238   prise1
@@ -62,17 +62,18 @@ te_get_trec_results(EPI * epi, char *text_results_file,
     size_t bytes_read;
 #else
     int fd;
+    off_t file_size;
     char *orig_buf;
 #endif
     size_t size = 0;
+    char *buf_start;
     char *ptr;
     char *current_qid;
-    long i;
+    size_t i;
     LINES *lines;
     LINES *line_ptr;
     size_t num_lines;
     long line_no;
-    long current_column;
     long num_qid;
     char *run_id_ptr = NULL;
     char *sim_str = NULL;
@@ -83,13 +84,13 @@ te_get_trec_results(EPI * epi, char *text_results_file,
     TEXT_RESULTS *text_results_ptr;
 
     /* Read entire file into writable memory */
-    if (text_results_file[0] != '-') {
+    if (strcmp(text_results_file, "-") != 0) {
 #ifdef _WIN32
         results_file = fopen(text_results_file, "rb");
         if (NULL == results_file ||
             0 != _fseeki64(results_file, 0, SEEK_END) ||
             0 >= (file_size = _ftelli64(results_file)) ||
-            (unsigned __int64) file_size > (size_t) -1 - 2 ||
+            (unsigned __int64) file_size > SIZE_MAX - 2 ||
             0 != _fseeki64(results_file, 0, SEEK_SET)) {
             if (NULL != results_file)
                 (void) fclose(results_file);
@@ -132,17 +133,29 @@ te_get_trec_results(EPI * epi, char *text_results_file,
         }
 #else
         if (-1 == (fd = open(text_results_file, 0)) ||
-            0 >= (size = lseek(fd, 0L, 2)) ||
-            (char *) -1 == (orig_buf = (char *) mmap(0,
-                                                    (size_t) size,
-                                                    PROT_READ,
-                                                    MAP_SHARED, fd, (off_t) 0))) {
+            0 >= (file_size = lseek(fd, (off_t) 0, SEEK_END)) ||
+            (uintmax_t) file_size > (uintmax_t) (SIZE_MAX - 2)) {
+            if (fd != -1)
+                (void) close(fd);
             fprintf(stderr,
                     "trec_eval.get_results: Cannot read results file '%s'\n",
                     text_results_file);
             return (UNDEF);
         }
-        if (NULL == (trec_results_buf = malloc((size_t) size + 2))) {
+        size = (size_t) file_size;
+        if ((char *) -1 == (orig_buf = (char *) mmap(0,
+                                                    size,
+                                                    PROT_READ,
+                                                    MAP_SHARED, fd, (off_t) 0))) {
+            (void) close(fd);
+            fprintf(stderr,
+                    "trec_eval.get_results: Cannot read results file '%s'\n",
+                    text_results_file);
+            return (UNDEF);
+        }
+        if (NULL == (trec_results_buf = malloc(size + 2))) {
+            (void) munmap(orig_buf, size);
+            (void) close(fd);
             fprintf(stderr,
                     "trec_eval.get_results: Cannot copy results file '%s'\n",
                     text_results_file);
@@ -158,54 +171,85 @@ te_get_trec_results(EPI * epi, char *text_results_file,
 #endif
     } else {
         size_t capacity = 4096;
-        size = 0; 
-        trec_results_buf = malloc(capacity * sizeof (char));
-        char lineBuffer[MAXLINE];
-        while (fgets(lineBuffer,MAXLINE,stdin) != NULL) {
-            for (int i = 0; i < strlen(lineBuffer); i++) {
-                trec_results_buf[size] = lineBuffer[i];
-                if (++size == capacity) {
-                    long newcap = (capacity *= 2) * sizeof (char);
-                    trec_results_buf = realloc(trec_results_buf, newcap);
-                }
-            }
+        char *new_buf;
+        size = 0;
+        trec_results_buf = malloc(capacity);
+        if (trec_results_buf == NULL) {
+            fprintf(stderr,
+                    "trec_eval.get_results: Cannot allocate buffer for '%s'\n",
+                    text_results_file);
+            return (UNDEF);
         }
-        trec_results_buf = realloc(trec_results_buf, (size + 3) * sizeof (char));
-        trec_results_buf[size] = '\0';
+        for (;;) {
+            size_t avail = capacity - size;
+            size_t n = fread(trec_results_buf + size, 1, avail, stdin);
+            size += n;
+            if (n < avail) {
+                if (ferror(stdin)) {
+                    Free(trec_results_buf);
+                    trec_results_buf = NULL;
+                    fprintf(stderr,
+                            "trec_eval.get_results: Cannot read results file '%s'\n",
+                            text_results_file);
+                    return (UNDEF);
+                }
+                break;
+            }
+            if (capacity > (SIZE_MAX - 2) / 2) {
+                Free(trec_results_buf);
+                trec_results_buf = NULL;
+                fprintf(stderr,
+                        "trec_eval.get_results: Results file '%s' too large\n",
+                        text_results_file);
+                return (UNDEF);
+            }
+            capacity *= 2;
+            new_buf = realloc(trec_results_buf, capacity);
+            if (new_buf == NULL) {
+                Free(trec_results_buf);
+                trec_results_buf = NULL;
+                fprintf(stderr,
+                        "trec_eval.get_results: Cannot allocate buffer for '%s'\n",
+                        text_results_file);
+                return (UNDEF);
+            }
+            trec_results_buf = new_buf;
+        }
+        /* Ensure room for optional trailing '\n' and terminating '\0' */
+        if (size > SIZE_MAX - 2) {
+            Free(trec_results_buf);
+            trec_results_buf = NULL;
+            fprintf(stderr,
+                    "trec_eval.get_results: Results file '%s' too large\n",
+                    text_results_file);
+            return (UNDEF);
+        }
+        new_buf = realloc(trec_results_buf, size + 2);
+        if (new_buf == NULL) {
+            Free(trec_results_buf);
+            trec_results_buf = NULL;
+            fprintf(stderr,
+                    "trec_eval.get_results: Cannot allocate buffer for '%s'\n",
+                    text_results_file);
+            return (UNDEF);
+        }
+        trec_results_buf = new_buf;
     }
 
-    if (size == 0) {
-        fprintf(stderr,
-                "trec_eval.get_results: No results in file '%s'\n",
-                text_results_file);
+    if (UNDEF == te_prepare_input_buf(&trec_results_buf, size,
+                                      "trec_eval.get_results", "results file",
+                                      "results", text_results_file,
+                                      &buf_start))
         return (UNDEF);
-    }
-
-    /* Append ending newline if not present, Append NULL terminator */
-    if (trec_results_buf[size - 1] != '\n') {
-        trec_results_buf[size] = '\n';
-        size++;
-    }
-    trec_results_buf[size] = '\0';
 
     /* Count number of non-comment lines in file */
     num_lines = 0;
-    current_column = 0;
-	ptr = trec_results_buf;
-	do {
-		if (*ptr == '\n') {
-			num_lines++;
-            current_column = 0;
-        }
-        else if (current_column == 0 && *ptr == '#') {
-			/* skip to end of line */
-			ptr = index(ptr, '\n');
-		}
-		if (*ptr != '\0') {
-			ptr++;
-            current_column++;
-        }
-	} while (*ptr != '\0');
+    ptr = buf_start;
+    while (*ptr != '\0') {
+        if (*ptr != '#')
+            num_lines++;
+        ptr = index(ptr, '\n') + 1;
+    }
 
     if (num_lines == 0) {
         fprintf(stderr,
@@ -219,7 +263,7 @@ te_get_trec_results(EPI * epi, char *text_results_file,
         return (UNDEF);
     line_ptr = lines;
     line_no = 1;
-    ptr = trec_results_buf;
+    ptr = buf_start;
     while (*ptr) {
         /* Get current line */
         /* Ignore blank lines (people seem to insist on them!) */
@@ -261,7 +305,7 @@ te_get_trec_results(EPI * epi, char *text_results_file,
     }
 
     /* Sort all lines by qid, then docno */
-    qsort((char *) lines, (int) num_lines, sizeof(LINES), comp_lines_qid_docno);
+    qsort((char *) lines, num_lines, sizeof(LINES), comp_lines_qid_docno);
 
     /* Go through lines and count number of qid */
     num_qid = 1;

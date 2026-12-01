@@ -113,7 +113,7 @@ te_form_res_rels(const EPI * epi, const REL_INFO * rel_info,
     /* Sort results by sim, breaking ties lexicographically using docno */
     if (num_results > 1)
         qsort((char *) docno_info,
-              (int) num_results, sizeof(DOCNO_INFO), comp_sim_docno);
+              (size_t) num_results, sizeof(DOCNO_INFO), comp_sim_docno);
 
     /* Only look at epi->max_num_docs_per_topic (not normally an issue) */
     if (num_results > epi->max_num_docs_per_topic)
@@ -127,7 +127,7 @@ te_form_res_rels(const EPI * epi, const REL_INFO * rel_info,
     /* Sort trec_top lexicographically */
     if (num_results > 1)
         qsort((char *) docno_info,
-              (int) num_results, sizeof(DOCNO_INFO), comp_docno);
+              (size_t) num_results, sizeof(DOCNO_INFO), comp_docno);
 
     /* Error checking for duplicates */
     for (i = 1; i < num_results; i++) {
@@ -236,7 +236,7 @@ te_form_res_rels(const EPI * epi, const REL_INFO * rel_info,
         /* Sort tuples by increasing rank among judged docs */
         if (num_results > 1)
             qsort((char *) docno_info,
-                  (int) num_results, sizeof(DOCNO_INFO), comp_rank_judged);
+                  (size_t) num_results, sizeof(DOCNO_INFO), comp_rank_judged);
         rrl = 0;
         i = 0;
         while (i < num_results && docno_info[i].rel >= 0) {
