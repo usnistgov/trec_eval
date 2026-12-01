@@ -120,7 +120,6 @@ te_get_qrels_prefs(EPI * epi, char *text_prefs_file,
     LINES *line_ptr;
     long num_lines;
     long line_no;
-    long current_column;
     long num_qid;
     char *rel_str = NULL;
     int error = 0;
@@ -159,22 +158,21 @@ te_get_qrels_prefs(EPI * epi, char *text_prefs_file,
 
     /* Count number of non-comment lines in file */
     num_lines = 0;
-    current_column = 0;
-	ptr = trec_prefs_buf;
-	do {
-		if (*ptr == '\n') {
-			num_lines++;
-            current_column = 0;
-        }
-        else if (current_column == 0 && *ptr == '#') {
-			/* skip to end of line */
-			ptr = index(ptr, '\n');
-		}
-		if (*ptr != '\0') {
-			ptr++;
-            current_column++;
-        }
-	} while (*ptr != '\0');
+    ptr = trec_prefs_buf;
+    while (*ptr != '\0') {
+        if (*ptr != '#')
+            num_lines++;
+        ptr = index(ptr, '\n') + 1;
+    }
+
+    if (num_lines == 0) {
+        fprintf(stderr,
+                "trec_eval.get_qrels_prefs: No prefs in file '%s'\n",
+                text_prefs_file);
+        Free(trec_prefs_buf);
+        trec_prefs_buf = NULL;
+        return (UNDEF);
+    }
 
     /* Get all lines */
     if (NULL == (lines = Malloc(num_lines, LINES)))
@@ -207,6 +205,15 @@ te_get_qrels_prefs(EPI * epi, char *text_prefs_file,
         line_no++;
     }
     num_lines = line_ptr - lines;
+    if (num_lines == 0) {
+        fprintf(stderr,
+                "trec_eval.get_qrels_prefs: No prefs in file '%s'\n",
+                text_prefs_file);
+        Free(lines);
+        Free(trec_prefs_buf);
+        trec_prefs_buf = NULL;
+        return (UNDEF);
+    }
 
     /* Sort all lines by qid, then docno */
     qsort((char *) lines, (int) num_lines, sizeof(LINES), comp_lines_qid_docno);

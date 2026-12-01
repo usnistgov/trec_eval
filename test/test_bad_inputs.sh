@@ -67,4 +67,40 @@ expect_fail 2 "trec_eval.get_zscores: NUL character .* at line 1, column 6" \
 expect_fail 2 "trec_eval.get_zscores: NUL character .* at line 2, column 1" \
     "$BIN" -q -Z "$TMPDIR/nul-end.zscores" -m map "$TMPDIR/a.qrels" "$TMPDIR/a.run"
 
+# Item 2: Comment lines (trailing, consecutive, field-like, comment-only) in judgments files
+printf '1 0 d1 1\n1 0 d2 0\n1 0 d3 2\n# end\n' >"$TMPDIR/end.qrels"
+printf '# one\n# two\n1 0 d1 1\n1 0 d2 0\n1 0 d3 2\n' >"$TMPDIR/two.qrels"
+printf '# one\n# a b 7\n1 0 d1 1\n1 0 d2 0\n1 0 d3 2\n' >"$TMPDIR/fields.qrels"
+printf '# only\n' >"$TMPDIR/only.qrels"
+printf '# one\n# two\n' >"$TMPDIR/only2.qrels"
+
+printf '1 A 0 d1 1\n1 A 0 d2 0\n1 A 0 d3 2\n# end\n' >"$TMPDIR/end.prefs"
+printf '# one\n# two\n1 A 0 d1 1\n1 A 0 d2 0\n1 A 0 d3 2\n' >"$TMPDIR/two.prefs"
+printf '# one\n# a b c 7\n1 A 0 d1 1\n1 A 0 d2 0\n1 A 0 d3 2\n' >"$TMPDIR/fields.prefs"
+
+for f in end.qrels two.qrels fields.qrels; do
+    val=$("$BIN" -m num_rel "$TMPDIR/$f" "$TMPDIR/a.run" | awk '{print $3}')
+    [ "$val" = "2" ] || fail "qrels $f expected num_rel 2, got $val"
+    val=$("$BIN" -R qrels_jg -m map_avgjg "$TMPDIR/$f" "$TMPDIR/a.run" | awk '{print $3}')
+    [ "$val" = "0.8333" ] || fail "qrels_jg $f expected map_avgjg 0.8333, got $val"
+    val=$("$BIN" -R qrels_prefs -m prefs_num_prefs_poss "$TMPDIR/$f" "$TMPDIR/a.run" | awk '{print $3}')
+    [ "$val" = "3" ] || fail "qrels_prefs $f expected prefs_num_prefs_poss 3, got $val"
+done
+
+for f in end.prefs two.prefs fields.prefs; do
+    val=$("$BIN" -R prefs -m prefs_num_prefs_poss "$TMPDIR/$f" "$TMPDIR/a.run" | awk '{print $3}')
+    [ "$val" = "3" ] || fail "prefs $f expected prefs_num_prefs_poss 3, got $val"
+done
+
+for f in only.qrels only2.qrels; do
+    expect_fail 2 "trec_eval.get_qrels: No judgments in file" \
+        "$BIN" -m num_rel "$TMPDIR/$f" "$TMPDIR/a.run"
+    expect_fail 2 "trec_eval.get_qrels_jg: No judgments in file" \
+        "$BIN" -R qrels_jg -m map_avgjg "$TMPDIR/$f" "$TMPDIR/a.run"
+    expect_fail 2 "trec_eval.get_qrels_prefs: No prefs in file" \
+        "$BIN" -R qrels_prefs -m prefs_simp "$TMPDIR/$f" "$TMPDIR/a.run"
+    expect_fail 2 "trec_eval.get_prefs: No prefs in file" \
+        "$BIN" -R prefs -m prefs_simp "$TMPDIR/$f" "$TMPDIR/a.run"
+done
+
 echo "test_bad_inputs.sh passed"

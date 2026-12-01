@@ -175,7 +175,6 @@ int te_get_qrels(EPI *epi, char *text_qrels_file, ALL_REL_INFO *all_rel_info)
     LINES *line_ptr;
     long num_lines;
     long line_no;
-    long current_column;
     long num_qid;
     int error = 0;
     /* current pointers into static pools above */
@@ -216,22 +215,23 @@ int te_get_qrels(EPI *epi, char *text_qrels_file, ALL_REL_INFO *all_rel_info)
 
     /* Count number of non-comment lines in file */
     num_lines = 0;
-    current_column = 0;
-	ptr = trec_qrels_buf;
-	do {
-		if (*ptr == '\n') {
-			num_lines++;
-            current_column = 0;
-        }
-        else if (current_column == 0 && *ptr == '#') {
-			/* skip to end of line */
-			ptr = index(ptr, '\n');
-		}
-		if (*ptr != '\0') {
-			ptr++;
-            current_column++;
-        }
-	} while (*ptr != '\0');
+    ptr = trec_qrels_buf;
+    while (*ptr != '\0')
+    {
+        if (*ptr != '#')
+            num_lines++;
+        ptr = index(ptr, '\n') + 1;
+    }
+
+    if (num_lines == 0)
+    {
+        fprintf(stderr,
+                "trec_eval.get_qrels: No judgments in file '%s'\n",
+                text_qrels_file);
+        Free(trec_qrels_buf);
+        trec_qrels_buf = NULL;
+        return (UNDEF);
+    }
 
     /* Get all lines */
     if (NULL == (lines = Malloc(num_lines, LINES)))
@@ -256,6 +256,16 @@ int te_get_qrels(EPI *epi, char *text_qrels_file, ALL_REL_INFO *all_rel_info)
 		line_no++;
     }
     num_lines = line_ptr - lines;
+    if (num_lines == 0)
+    {
+        fprintf(stderr,
+                "trec_eval.get_qrels: No judgments in file '%s'\n",
+                text_qrels_file);
+        Free(lines);
+        Free(trec_qrels_buf);
+        trec_qrels_buf = NULL;
+        return (UNDEF);
+    }
 
     /* Sort all lines by qid, then docno */
     qsort((char *)lines, (int)num_lines, sizeof(LINES), comp_lines_qid_docno);

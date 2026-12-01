@@ -72,7 +72,6 @@ te_get_trec_results(EPI * epi, char *text_results_file,
     LINES *line_ptr;
     size_t num_lines;
     long line_no;
-    long current_column;
     long num_qid;
     char *run_id_ptr = NULL;
     char *sim_str = NULL;
@@ -198,22 +197,12 @@ te_get_trec_results(EPI * epi, char *text_results_file,
 
     /* Count number of non-comment lines in file */
     num_lines = 0;
-    current_column = 0;
-	ptr = trec_results_buf;
-	do {
-		if (*ptr == '\n') {
-			num_lines++;
-            current_column = 0;
-        }
-        else if (current_column == 0 && *ptr == '#') {
-			/* skip to end of line */
-			ptr = index(ptr, '\n');
-		}
-		if (*ptr != '\0') {
-			ptr++;
-            current_column++;
-        }
-	} while (*ptr != '\0');
+    ptr = trec_results_buf;
+    while (*ptr != '\0') {
+        if (*ptr != '#')
+            num_lines++;
+        ptr = index(ptr, '\n') + 1;
+    }
 
     if (num_lines == 0) {
         fprintf(stderr,
