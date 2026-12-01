@@ -140,6 +140,7 @@ int te_get_prefs(EPI * epi, char *text_prefs_file, ALL_REL_INFO * all_rel_info)
 {
     FILE* fd;
     int size = 0;
+    char *buf_start;
     char *ptr;
     char *current_qid;
     long i;
@@ -176,6 +177,16 @@ int te_get_prefs(EPI * epi, char *text_prefs_file, ALL_REL_INFO * all_rel_info)
         return (UNDEF);
     }
 
+    buf_start = te_skip_utf8_bom(trec_prefs_buf, (size_t) size);
+    if (buf_start == trec_prefs_buf + size) {
+        fprintf(stderr,
+                "trec_eval.get_prefs: No prefs in file '%s'\n",
+                text_prefs_file);
+        Free(trec_prefs_buf);
+        trec_prefs_buf = NULL;
+        return (UNDEF);
+    }
+
     /* Append ending newline if not present, Append NULL terminator */
     if (trec_prefs_buf[size - 1] != '\n') {
         trec_prefs_buf[size] = '\n';
@@ -185,7 +196,7 @@ int te_get_prefs(EPI * epi, char *text_prefs_file, ALL_REL_INFO * all_rel_info)
 
     /* Count number of non-comment lines in file */
     num_lines = 0;
-    ptr = trec_prefs_buf;
+    ptr = buf_start;
     while (*ptr != '\0') {
         if (*ptr != '#')
             num_lines++;
@@ -206,7 +217,7 @@ int te_get_prefs(EPI * epi, char *text_prefs_file, ALL_REL_INFO * all_rel_info)
         return (UNDEF);
     line_ptr = lines;
     line_no = 1;
-    ptr = trec_prefs_buf;
+    ptr = buf_start;
     while (*ptr) {
   		if (*ptr == '#') {
 			ptr = index(ptr, '\n') + 1;

@@ -70,6 +70,7 @@ te_get_zscores(const EPI * epi, const char *zscores_file,
 {
     FILE* fd;
     int size = 0;
+    char *buf_start;
     char *ptr;
     char *current_qid;
     long i;
@@ -105,6 +106,16 @@ te_get_zscores(const EPI * epi, const char *zscores_file,
         return (UNDEF);
     }
 
+    buf_start = te_skip_utf8_bom(trec_zscores_buf, (size_t) size);
+    if (buf_start == trec_zscores_buf + size) {
+        fprintf(stderr,
+                "trec_eval.get_zscores: No zscores in file '%s'\n",
+                zscores_file);
+        Free(trec_zscores_buf);
+        trec_zscores_buf = NULL;
+        return (UNDEF);
+    }
+
     /* Append ending newline if not present, Append NULL terminator */
     if (trec_zscores_buf[size - 1] != '\n') {
         trec_zscores_buf[size] = '\n';
@@ -114,14 +125,14 @@ te_get_zscores(const EPI * epi, const char *zscores_file,
 
     /* Count number of lines in file */
     num_lines = 0;
-    for (ptr = trec_zscores_buf; *ptr; ptr = index(ptr, '\n') + 1)
+    for (ptr = buf_start; *ptr; ptr = index(ptr, '\n') + 1)
         num_lines++;
 
     /* Get all lines */
     if (NULL == (lines = Malloc(num_lines, LINES)))
         return (UNDEF);
     line_ptr = lines;
-    ptr = trec_zscores_buf;
+    ptr = buf_start;
     while (*ptr) {
         if (UNDEF == parse_zscore_line(&ptr, &line_ptr->qid, &line_ptr->meas,
                                        &mean_str, &stddev_str)) {

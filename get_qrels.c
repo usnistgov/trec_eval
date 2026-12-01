@@ -104,6 +104,21 @@ int te_check_nul(const char *buf, size_t size,
     return (0);
 }
 
+/*
+ * Skip a leading UTF-8 byte-order mark (EF BB BF) if present, returning a
+ * pointer to the first byte of content.
+ */
+char *te_skip_utf8_bom(char *buf, size_t size)
+{
+    if (size >= 3 &&
+        (unsigned char)buf[0] == 0xEF &&
+        (unsigned char)buf[1] == 0xBB &&
+        (unsigned char)buf[2] == 0xBF) {
+        return buf + 3;
+    }
+    return buf;
+}
+
 /* Read all relevance information from text_qrels_file.
 Relevance for each docno to qid is determined from text_qrels_file, which
 consists of text tuples of the form
@@ -168,6 +183,7 @@ int te_get_qrels(EPI *epi, char *text_qrels_file, ALL_REL_INFO *all_rel_info)
 {
     FILE *fd;
     int size = 0;
+    char *buf_start;
     char *ptr;
     char *current_qid;
     long i;
@@ -205,6 +221,17 @@ int te_get_qrels(EPI *epi, char *text_qrels_file, ALL_REL_INFO *all_rel_info)
         return (UNDEF);
     }
 
+    buf_start = te_skip_utf8_bom(trec_qrels_buf, (size_t)size);
+    if (buf_start == trec_qrels_buf + size)
+    {
+        fprintf(stderr,
+                "trec_eval.get_qrels: No judgments in file '%s'\n",
+                text_qrels_file);
+        Free(trec_qrels_buf);
+        trec_qrels_buf = NULL;
+        return (UNDEF);
+    }
+
     /* Append ending newline if not present, Append NULL terminator */
     if (trec_qrels_buf[size - 1] != '\n')
     {
@@ -215,7 +242,7 @@ int te_get_qrels(EPI *epi, char *text_qrels_file, ALL_REL_INFO *all_rel_info)
 
     /* Count number of non-comment lines in file */
     num_lines = 0;
-    ptr = trec_qrels_buf;
+    ptr = buf_start;
     while (*ptr != '\0')
     {
         if (*ptr != '#')
@@ -238,7 +265,7 @@ int te_get_qrels(EPI *epi, char *text_qrels_file, ALL_REL_INFO *all_rel_info)
         return (UNDEF);
     line_ptr = lines;
     line_no = 1;
-    ptr = trec_qrels_buf;
+    ptr = buf_start;
     while (*ptr) {
 		if (*ptr == '#') {
 			ptr = index(ptr, '\n') + 1;

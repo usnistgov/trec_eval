@@ -87,6 +87,7 @@ te_get_qrels_jg(EPI * epi, char *text_qrels_file, ALL_REL_INFO * all_rel_info)
 {
     FILE* fd;
     int size = 0;
+    char *buf_start;
     char *ptr;
     char *current_qid, *current_jg;
     long i;
@@ -123,6 +124,16 @@ te_get_qrels_jg(EPI * epi, char *text_qrels_file, ALL_REL_INFO * all_rel_info)
         return (UNDEF);
     }
 
+    buf_start = te_skip_utf8_bom(trec_qrels_buf, (size_t) size);
+    if (buf_start == trec_qrels_buf + size) {
+        fprintf(stderr,
+                "trec_eval.get_qrels_jg: No judgments in file '%s'\n",
+                text_qrels_file);
+        Free(trec_qrels_buf);
+        trec_qrels_buf = NULL;
+        return (UNDEF);
+    }
+
     /* Append ending newline if not present, Append NULL terminator */
     if (trec_qrels_buf[size - 1] != '\n') {
         trec_qrels_buf[size] = '\n';
@@ -132,7 +143,7 @@ te_get_qrels_jg(EPI * epi, char *text_qrels_file, ALL_REL_INFO * all_rel_info)
 
     /* Count number of non-comment lines in file */
     num_lines = 0;
-    ptr = trec_qrels_buf;
+    ptr = buf_start;
     while (*ptr != '\0') {
         if (*ptr != '#')
             num_lines++;
@@ -153,7 +164,7 @@ te_get_qrels_jg(EPI * epi, char *text_qrels_file, ALL_REL_INFO * all_rel_info)
         return (UNDEF);
     line_ptr = lines;
     line_no = 1;
-    ptr = trec_qrels_buf;
+    ptr = buf_start;
     while (*ptr) {
 		if (*ptr == '#') {
 			ptr = index(ptr, '\n') + 1;

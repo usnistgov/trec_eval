@@ -31,6 +31,7 @@ double str_to_double(const char * str, int allow_inf, int * error);
 int te_check_nul(const char *buf, size_t size,
                  const char *func_name, const char *file_desc,
                  const char *filename);
+char *te_skip_utf8_bom(char *buf, size_t size);
 
 /* ------------------- Generic Routines for Measures ------------------------ */
 

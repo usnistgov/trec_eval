@@ -113,6 +113,7 @@ te_get_qrels_prefs(EPI * epi, char *text_prefs_file,
 {
     FILE* fd;
     int size = 0;
+    char *buf_start;
     char *ptr;
     char *current_qid;
     long i;
@@ -149,6 +150,16 @@ te_get_qrels_prefs(EPI * epi, char *text_prefs_file,
         return (UNDEF);
     }
 
+    buf_start = te_skip_utf8_bom(trec_prefs_buf, (size_t) size);
+    if (buf_start == trec_prefs_buf + size) {
+        fprintf(stderr,
+                "trec_eval.get_qrels_prefs: No prefs in file '%s'\n",
+                text_prefs_file);
+        Free(trec_prefs_buf);
+        trec_prefs_buf = NULL;
+        return (UNDEF);
+    }
+
     /* Append ending newline if not present, Append NULL terminator */
     if (trec_prefs_buf[size - 1] != '\n') {
         trec_prefs_buf[size] = '\n';
@@ -158,7 +169,7 @@ te_get_qrels_prefs(EPI * epi, char *text_prefs_file,
 
     /* Count number of non-comment lines in file */
     num_lines = 0;
-    ptr = trec_prefs_buf;
+    ptr = buf_start;
     while (*ptr != '\0') {
         if (*ptr != '#')
             num_lines++;
@@ -179,7 +190,7 @@ te_get_qrels_prefs(EPI * epi, char *text_prefs_file,
         return (UNDEF);
     line_ptr = lines;
     line_no = 1;
-    ptr = trec_prefs_buf;
+    ptr = buf_start;
     while (*ptr) {
   		if (*ptr == '#') {
 			ptr = index(ptr, '\n') + 1;
