@@ -281,4 +281,24 @@ expect_fail 2 "trec_eval.get_zscores: Negative stddev '-0.25' on line 1" \
 "$BIN" -q -Z "$TMPDIR/zero.zscores" -m map "$TMPDIR/a.qrels" "$TMPDIR/a.run" >"$TMPDIR/out" 2>"$TMPDIR/err" \
     || fail "zero.zscores should exit 0, stderr: $(cat "$TMPDIR/err")"
 
+# Item 13: Overflow and underflow to zero must warn; non-zero subnormals stay silent
+printf '1 Q0 d1 1 1e401 r\n1 Q0 d2 2 1e400 r\n1 Q0 d3 3 -1e400 r\n' >"$TMPDIR/over.run"
+printf '1 Q0 d1 1 2e-400 r\n1 Q0 d2 2 1e-400 r\n1 Q0 d3 3 -1e-400 r\n' >"$TMPDIR/under.run"
+printf '1 Q0 d1 1 3e-310 r\n1 Q0 d2 2 2e-310 r\n1 Q0 d3 3 1e-310 r\n' >"$TMPDIR/subnormal.run"
+
+"$BIN" -q -m relstring "$TMPDIR/a.qrels" "$TMPDIR/over.run" >"$TMPDIR/out" 2>"$TMPDIR/err" \
+    || fail "over.run should exit 0"
+grep -q "Warning.*1e401.*overflowed" "$TMPDIR/err" || fail "over.run expected 1e401 overflow warning, got: $(cat "$TMPDIR/err")"
+grep -q "Warning.*-1e400.*overflowed" "$TMPDIR/err" || fail "over.run expected -1e400 overflow warning, got: $(cat "$TMPDIR/err")"
+
+"$BIN" -q -m relstring "$TMPDIR/a.qrels" "$TMPDIR/under.run" >"$TMPDIR/out" 2>"$TMPDIR/err" \
+    || fail "under.run should exit 0"
+grep -q "Warning.*2e-400.*underflowed" "$TMPDIR/err" || fail "under.run expected 2e-400 underflow warning, got: $(cat "$TMPDIR/err")"
+grep -q "Warning.*-1e-400.*underflowed" "$TMPDIR/err" || fail "under.run expected -1e-400 underflow warning, got: $(cat "$TMPDIR/err")"
+
+"$BIN" -q -m relstring "$TMPDIR/a.qrels" "$TMPDIR/subnormal.run" >"$TMPDIR/out" 2>"$TMPDIR/err" \
+    || fail "subnormal.run should exit 0"
+grep -q "'102'" "$TMPDIR/out" || fail "subnormal.run expected '102', got: $(cat "$TMPDIR/out")"
+[ ! -s "$TMPDIR/err" ] || fail "subnormal.run expected no warnings, got: $(cat "$TMPDIR/err")"
+
 echo "test_bad_inputs.sh passed"

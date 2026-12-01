@@ -41,9 +41,10 @@ long str_to_long(const char * str, int * error) {
 /*
  * Convert a string to a double, with error checking.
  * Rejects unparseable strings and NaN. Infinite values are rejected unless
- * allow_inf is TRUE; overflow warns when allow_inf is TRUE, while
- * underflow (ERANGE with a finite result) is allowed. Trailing characters
- * after a valid number emit a warning.
+ * allow_inf is TRUE; overflow warns when allow_inf is TRUE, and underflow
+ * to zero (ERANGE with a zero result) emits a warning while non-zero
+ * subnormals are allowed silently. Trailing characters after a valid number
+ * emit a warning.
  */
 double str_to_double(const char * str, int allow_inf, int * error) {
     char *endptr = NULL;
@@ -70,6 +71,8 @@ double str_to_double(const char * str, int allow_inf, int * error) {
         if (errno == ERANGE) {
             fprintf(stderr, "Warning, value `%s' overflowed to `%g'.\n", str, value);
         }
+    } else if (errno == ERANGE && value == 0.0) {
+        fprintf(stderr, "Warning, value `%s' underflowed to `%g'.\n", str, value);
     }
     if (*endptr != '\0') {
         fprintf(stderr, "Warning, value `%s' partially read as `%g'.\n", str, value);
