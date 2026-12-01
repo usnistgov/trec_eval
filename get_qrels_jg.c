@@ -116,6 +116,14 @@ te_get_qrels_jg(EPI * epi, char *text_qrels_file, ALL_REL_INFO * all_rel_info)
         return (UNDEF);
     }
 
+    if (UNDEF == te_check_nul(trec_qrels_buf, (size_t) size,
+                              "trec_eval.get_qrels_jg", "qrels file",
+                              text_qrels_file)) {
+        Free(trec_qrels_buf);
+        trec_qrels_buf = NULL;
+        return (UNDEF);
+    }
+
     /* Append ending newline if not present, Append NULL terminator */
     if (trec_qrels_buf[size - 1] != '\n') {
         trec_qrels_buf[size] = '\n';

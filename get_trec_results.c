@@ -181,6 +181,14 @@ te_get_trec_results(EPI * epi, char *text_results_file,
         return (UNDEF);
     }
 
+    if (UNDEF == te_check_nul(trec_results_buf, size,
+                              "trec_eval.get_results", "results file",
+                              text_results_file)) {
+        Free(trec_results_buf);
+        trec_results_buf = NULL;
+        return (UNDEF);
+    }
+
     /* Append ending newline if not present, Append NULL terminator */
     if (trec_results_buf[size - 1] != '\n') {
         trec_results_buf[size] = '\n';

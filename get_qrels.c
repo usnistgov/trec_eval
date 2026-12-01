@@ -9,8 +9,10 @@
 #include "sysfunc.h"
 #include "trec_eval.h"
 #include "trec_format.h"
+#include "functions.h"
 #include <ctype.h>
 #include <errno.h>
+#include <string.h>
 
 /*
  * Convert a string to a long, with error checking.
@@ -72,6 +74,34 @@ double str_to_double(const char * str, int allow_inf, int * error) {
         fprintf(stderr, "Warning, value `%s' partially read as `%g'.\n", str, value);
     }
     return value;
+}
+
+/*
+ * Reject input buffers containing embedded NUL bytes, reporting the 1-based
+ * line and column of the first NUL byte.
+ */
+int te_check_nul(const char *buf, size_t size,
+                 const char *func_name, const char *file_desc,
+                 const char *filename)
+{
+    const char *nul = memchr(buf, '\0', size);
+    if (nul != NULL) {
+        long line_no = 1;
+        const char *line_start = buf;
+        const char *p;
+        for (p = buf; p < nul; p++) {
+            if (*p == '\n') {
+                line_no++;
+                line_start = p + 1;
+            }
+        }
+        fprintf(stderr,
+                "%s: NUL character in %s '%s' at line %ld, column %ld\n",
+                func_name, file_desc, filename, line_no,
+                (long)(nul - line_start) + 1);
+        return (UNDEF);
+    }
+    return (0);
 }
 
 /* Read all relevance information from text_qrels_file.
@@ -164,6 +194,15 @@ int te_get_qrels(EPI *epi, char *text_qrels_file, ALL_REL_INFO *all_rel_info)
         fprintf(stderr,
                 "trec_eval.get_qrels: Cannot read qrels file '%s'\n",
                 text_qrels_file);
+        return (UNDEF);
+    }
+
+    if (UNDEF == te_check_nul(trec_qrels_buf, (size_t)size,
+                              "trec_eval.get_qrels", "qrels file",
+                              text_qrels_file))
+    {
+        Free(trec_qrels_buf);
+        trec_qrels_buf = NULL;
         return (UNDEF);
     }
 
