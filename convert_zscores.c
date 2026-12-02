@@ -71,10 +71,10 @@ static ZSCORES *find_qid(const ALL_ZSCORES * all_zscores, const char *qid)
     int result;
 
     base = all_zscores->q_zscores;
-    end = all_zscores->num_q_zscores - 1;
+    end = all_zscores->num_q_zscores;
     start = 0;
     while (start <= end) {
-        current = start + (end - start) / 2;
+        current = (start + end) / 2;
         result = strcmp(qid, base[current].qid);
         if (result < 0)
             end = current - 1;
@@ -93,10 +93,10 @@ static ZSCORE_QID *find_meas(const ZSCORES * zscores, const char *meas)
     int result;
 
     base = zscores->zscores;
-    end = zscores->num_zscores - 1;
+    end = zscores->num_zscores;
     start = 0;
     while (start <= end) {
-        current = start + (end - start) / 2;
+        current = (start + end) / 2;
         result = strcmp(meas, base[current].meas);
         if (result < 0)
             end = current - 1;

@@ -80,6 +80,7 @@ quicktest: trec_eval
 	sh test/test_issue_141.sh ./trec_eval
 	sh test/test_bad_params.sh ./trec_eval
 	sh test/test_bad_inputs.sh ./trec_eval
+	sh test/test_overruns.sh ./trec_eval
 	/bin/echo "Test succeeeded"
 
 # Don't use this test please
