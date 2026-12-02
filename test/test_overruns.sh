@@ -67,3 +67,5 @@ EOF
 gcc -w -I. -o "$TMPDIR/cmp_test" "$TMPDIR/cmp.c" utility_pool.c
 out=$("$TMPDIR/cmp_test")
 echo "$out" | grep -q "2147483647" && fail "comp_results_inc_rank should not return 2147483647, got: $out"
+
+echo "test_overruns.sh: all tests passed"
