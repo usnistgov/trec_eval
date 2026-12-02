@@ -6,7 +6,7 @@
 BIN = /usr/local/bin
 H   = .
 
-VERSIONID = 10.0-rc3
+VERSIONID = 10.0-rc4
 
 # gcc
 CC       = gcc
