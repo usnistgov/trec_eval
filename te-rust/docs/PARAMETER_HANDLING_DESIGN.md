@@ -131,8 +131,8 @@ pub struct MeasureParseError {
   - `new(beta: f64, params_str: &str) -> Result<Self, MeasureParseError>`
   - `beta` must be finite and `>= 0.0` (`0.0` is legal and equals `set_P`).
 - **`relstring`:**
-  - `new(len: usize, params_str: &str) -> Result<Self, MeasureParseError>`
-  - `len` must satisfy `len <= i64::MAX as usize`. (`0` is allowed and produces `''`, matching C `trec_eval`.)
+  - `new(len: usize, params_str: &str) -> Result<Self, MeasureParseError>` stores an integer length (`usize`).
+  - `from_params(params: Option<&str>)` accepts non-negative finite floating-point syntax (e.g. `relstring.1e300`) for C `trec_eval` compatibility, truncating toward zero and saturating at `usize::MAX` (`0` is allowed and produces `''`). Negative, non-finite, or multi-value parameters are rejected with exit 2.
 - **`rbp_resid`:**
   - Accepts only `p=<float>` (default `0.9`).
   - Rejects any unknown key (including numeric gain keys, which `rbp_resid` does not use), duplicate `p`, non-finite `p`, or `p` outside `[0.0, 1.0)`.

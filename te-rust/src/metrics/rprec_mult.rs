@@ -61,19 +61,21 @@ impl Measure for RprecMultMeasure {
             return results.into_iter().map(MetricValue::Float).collect();
         }
 
-        // 1. Convert multipliers to integer rank cutoffs using C's + 0.9 cast rounding
-        let cutoffs: Vec<i64> = self.multipliers
+        // 1. Convert multipliers to rank cutoffs using C's trunc(m * num_rel + 0.9)
+        // Kept as f64 to avoid saturating to i64::MAX on huge multipliers (e.g. 1e19, 1e308).
+        let cutoffs: Vec<f64> = self
+            .multipliers
             .iter()
-            .map(|&m| (m * q_state.num_rel as f64 + 0.9) as i64)
+            .map(|&m| (m * q_state.num_rel as f64 + 0.9).trunc())
             .collect();
 
         let mut current_cut = (num_params as i64) - 1;
 
         // 2. Pre-fill any cutoffs that exceed the retrieved length
-        while current_cut >= 0 && cutoffs[current_cut as usize] > (q_state.num_ret as i64) {
+        while current_cut >= 0 && cutoffs[current_cut as usize] > (q_state.num_ret as f64) {
             let cutoff = cutoffs[current_cut as usize];
-            results[current_cut as usize] = if cutoff > 0 {
-                (q_state.num_rel_ret as f64) / (cutoff as f64)
+            results[current_cut as usize] = if cutoff > 0.0 {
+                (q_state.num_rel_ret as f64) / cutoff
             } else {
                 0.0
             };
@@ -84,7 +86,7 @@ impl Measure for RprecMultMeasure {
         let mut rel_so_far = q_state.num_rel_ret;
         for i in (1..=q_state.num_ret).rev() {
             let precis = (rel_so_far as f64) / (i as f64);
-            while current_cut >= 0 && (i as i64) == cutoffs[current_cut as usize] {
+            while current_cut >= 0 && (i as f64) == cutoffs[current_cut as usize] {
                 results[current_cut as usize] = precis;
                 current_cut -= 1;
             }
@@ -168,6 +170,20 @@ mod tests {
     fn test_rprec_mult_rejects_colliding_formatted_labels() {
         let err = RprecMultMeasure::new(vec![1.001, 0.999]).err().unwrap();
         assert!(err.message.contains("both give the name 'Rprec_mult_1.00'"));
+    }
+
+    #[test]
+    fn test_rprec_mult_huge_multipliers_use_f64_trunc() {
+        let config = EvalConfig::default();
+        let state = EvalState::Standard(make_mock_state(vec![1, 0, 1], 2));
+
+        // 1e19 * 2 + 0.9 = 2e19 (> i64::MAX), so precision is 2 / 2e19 = 1e-19 (not 2 / i64::MAX).
+        let m_big = RprecMultMeasure::new(vec![1e19]).unwrap();
+        assert_eq!(m_big.calc(&config, &state), vec![MetricValue::Float(2.0 / 2e19)]);
+
+        // 1e308 * 2 overflows to inf; trunc(inf) = inf, 2 / inf = 0.0.
+        let m_inf = RprecMultMeasure::new(vec![1e308]).unwrap();
+        assert_eq!(m_inf.calc(&config, &state), vec![MetricValue::Float(0.0)]);
     }
 
     #[test]

@@ -144,6 +144,9 @@ fn test_regression_parameter_validation_and_exit_codes() {
         "Rprec_mult.0",
         "Rprec_mult_avgjg.0",
         "set_F.-0.5",
+        "relstring.-1",
+        "relstring.-1e300",
+        "relstring.5,10",
         "rbp.p=1",
         "rbp.p=-0.5",
         "rbp_resid.p=1.5",
@@ -181,6 +184,9 @@ fn test_regression_parameter_validation_and_exit_codes() {
         &["-m", "rbp.p=0"],
         &["-m", "rbp.p=0.5,1=2,2=5"],
         &["-q", "-m", "relstring.0"],
+        &["-q", "-m", "relstring.1e300"],
+        &["-m", "Rprec_mult.1e19"],
+        &["-m", "Rprec_mult.1e308"],
     ] {
         let out = Command::new(&rust_bin)
             .args(args)

@@ -166,14 +166,8 @@ pub fn registry() -> &'static [MeasureSpec] {
         MeasureSpec {
             name: "relstring",
             status: Production,
-            usage: "relstring[.<len>]  relevance string length (default: 10)",
-            factory: |p| {
-                let len = match p {
-                    None => 10,
-                    Some(s) => s.trim().parse::<usize>().map_err(|_| MeasureParseError::new(format!("invalid length '{}'", s)))?,
-                };
-                Ok(Box::new(metrics::relstring::RelstringMeasure::new(len, p.unwrap_or(""))?))
-            },
+            usage: "relstring[.<len>]  integer relevance string length (accepts float syntax, truncated to int; default: 10)",
+            factory: |p| Ok(Box::new(metrics::relstring::RelstringMeasure::from_params(p)?)),
         },
         MeasureSpec { name: "set_P", status: Production, usage: "", factory: |p| { reject_params(p)?; Ok(Box::new(metrics::set_p::SetPMeasure::new())) } },
         MeasureSpec { name: "set_recall", status: Production, usage: "", factory: |p| { reject_params(p)?; Ok(Box::new(metrics::set_recall::SetRecallMeasure::new())) } },

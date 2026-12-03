@@ -34,7 +34,6 @@ On the CLI, syntax/specification errors (such as unknown measures, empty suffixe
 
 ### Integer Rank Cutoffs & Parameterless Measures
 - Rank cutoffs (`P`, `recall`, `ndcg_cut`, `map_cut`, `relative_P`, `success`, `unj`, `P_avgjg`) must be positive integers in `[1, i64::MAX]` (`9223372036854775807`), unique, and non-empty. C `trec_eval` 10.0 clamped values above `LONG_MAX` instead of rejecting them; `te-rust` matches C `trec_eval` `main` by rejecting them with exit status `2`.
-- `relstring` accepts length `0` (producing `''`) up to `i64::MAX` (not recommended).
 - Passing parameters to a parameterless measure (e.g., `-m map.5`) is rejected with exit status `2`.
 
 ### Collection Size (`-N` / `num_docs_in_coll`)
