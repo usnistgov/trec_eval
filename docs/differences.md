@@ -24,7 +24,7 @@ On the CLI, syntax/specification errors (such as unknown measures, empty suffixe
   - `set_F`: weight $x$ must satisfy $x \ge 0.0$ ($x = 0$ is legal and equals `set_P`).
   - `rbp` and `rbp_resid`: persistence $p$ must lie in $[0.0, 1.0)$ ($p = 0$ is legal; $p = 1$ is rejected).
 
-### Gain Mappings (`G`, `ndcg`, `ndcg_rel`, `Rndcg`, `ndcg_p`, `rbp`, `--global-gains`)
+### Gain Mappings (`G`, `ndcg`, `ndcg_rel`, `Rndcg`, `rbp`, `--global-gains`)
 - Every entry in a gain map must have the form `<int>=<finite float>`.
 - Missing `=`, non-integer relevance levels, non-numeric or non-finite gains, and duplicate relevance levels (including equivalent integer spellings such as `1=2,01=3`) are rejected instead of being skipped, coerced to `0.0`, or overwritten.
 

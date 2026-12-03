@@ -97,6 +97,7 @@ fn test_regression_parameter_validation_and_exit_codes() {
         &["-m", "P@"],
         &["-m", "ndcg."],
         &["-m", "unknown_measure"],
+        &["-m", "ndcg_p"],
         &["--global-gains", "1=x", "-m", "ndcg"],
     ];
     for args in exit_1_cases {

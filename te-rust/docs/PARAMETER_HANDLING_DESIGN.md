@@ -143,8 +143,8 @@ pub struct MeasureParseError {
   - Per-measure gains take precedence over `--global-gains`, matching `ndcg`/`G`.
   - `RbpMeasure::new(p: f64, gains_config: GainsConfig, params_str: &str) -> Result<Self, MeasureParseError>` (with a helper for parsing combined `p` + gain pairs).
 
-### Family 6: Gain-Map Measures (5 measures + `--global-gains`)
-**Measures:** `G`, `ndcg`, `ndcg_rel`, `Rndcg`, `ndcg_p`
+### Family 6: Gain-Map Measures (4 measures + `--global-gains`)
+**Measures:** `G`, `ndcg`, `ndcg_rel`, `Rndcg`
 
 - **`GainsConfig::parse(params_str: &str) -> Result<Self, MeasureParseError>`:**
   - Empty string yields an empty `custom_gains` map.
