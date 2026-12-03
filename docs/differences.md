@@ -38,6 +38,9 @@ On the CLI, syntax/specification errors (such as unknown measures, empty suffixe
 - `relstring` accepts length `0` (producing `''`) up to `i64::MAX` (not recommended).
 - Passing parameters to a parameterless measure (e.g., `-m map.5`) is rejected with exit status `2`.
 
+### Collection Size (`-N` / `num_docs_in_coll`)
+- C `trec_eval` parses `-N` as a signed `long` (`0..=i64::MAX`), rejecting larger values. `te-rust` stores `num_docs_in_coll` as `usize` (`0..=u64::MAX` on 64-bit platforms) and computes `utility`'s non-retrieved non-relevant document count in `i128`, so values in `(i64::MAX, usize::MAX]` are accepted without overflow.
+
 ---
 
 ## 2. Additional Measure Specification Syntax
