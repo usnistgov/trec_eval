@@ -470,6 +470,13 @@ pub fn parse_trec_run<P: AsRef<Path>>(path: P) -> Result<RunData, IOError> {
             }));
         }
 
+        if is_underflow_to_zero(sim_str, sim) {
+            eprintln!(
+                "Warning, line {}: value '{}' underflowed to '{}'.",
+                line_num, sim_str, sim
+            );
+        }
+
         last_run_id = run_id.clone();
 
         raw_records.push(RawRun {
@@ -538,6 +545,17 @@ pub fn parse_trec_run<P: AsRef<Path>>(path: P) -> Result<RunData, IOError> {
         queries,
         comments,
     })
+}
+
+/// Returns `true` when a finite `f64` parsed from `s` underflowed to zero
+/// (parsed value is `0.0` or `-0.0`, yet the decimal significand has a non-zero
+/// digit). Non-zero subnormals and literal zeros return `false`.
+fn is_underflow_to_zero(s: &str, val: f64) -> bool {
+    if val != 0.0 {
+        return false;
+    }
+    let mantissa = s.split(['e', 'E']).next().unwrap_or("");
+    mantissa.bytes().any(|b| matches!(b, b'1'..=b'9'))
 }
 
 #[inline]
@@ -759,5 +777,17 @@ mod tests {
         let crlf_r = TempFile::new_bytes("crlf_r", b"1 Q0 d1 1 3 r\r\n1 Q0 d2 2 1 r\r\n");
         let r = parse_trec_run(&crlf_r.path).expect("CRLF run should parse");
         assert_eq!(r.queries[0].records.len(), 2);
+    }
+
+    #[test]
+    fn test_is_underflow_to_zero() {
+        for s in ["2e-400", "1e-400", "-1e-400", "1e-324", "0.0001e-325"] {
+            let v: f64 = s.parse().unwrap();
+            assert!(is_underflow_to_zero(s, v), "expected underflow for '{}'", s);
+        }
+        for s in ["0", "0.0", "-0.0", "+0.0", "0e-400", "0.0E-999", "3e-310", "5e-324", "1.5"] {
+            let v: f64 = s.parse().unwrap();
+            assert!(!is_underflow_to_zero(s, v), "did not expect underflow for '{}'", s);
+        }
     }
 }

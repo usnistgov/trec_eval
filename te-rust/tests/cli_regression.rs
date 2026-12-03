@@ -282,6 +282,59 @@ fn test_regression_run_score_validation_issue_107() {
             stderr
         );
     }
+
+    // Issue #143.13: underflow to zero warns on stderr; non-zero subnormals and literal zeros stay silent
+    let under_run = dir.join("under.run");
+    std::fs::write(
+        &under_run,
+        "1 Q0 a 1 2e-400 r\n1 Q0 b 2 1e-400 r\n1 Q0 c 3 -1e-400 r\n",
+    )
+    .unwrap();
+    let under_out = Command::new(&rust_bin)
+        .args(["-q", "-m", "relstring"])
+        .arg(&qrels_path)
+        .arg(&under_run)
+        .output()
+        .expect("Failed to run te-rust");
+    assert!(under_out.status.success());
+    let under_stderr = String::from_utf8_lossy(&under_out.stderr);
+    for tok in ["2e-400", "1e-400", "-1e-400"] {
+        assert!(
+            under_stderr.contains(tok) && under_stderr.contains("underflowed"),
+            "expected underflow warning for '{}', got '{}'",
+            tok,
+            under_stderr
+        );
+    }
+    let under_rows = parse_ordered_rows(&String::from_utf8_lossy(&under_out.stdout));
+    assert_eq!(
+        under_rows,
+        vec![("relstring".to_string(), "1".to_string(), "'321'".to_string())]
+    );
+
+    let subnormal_run = dir.join("subnormal.run");
+    std::fs::write(
+        &subnormal_run,
+        "1 Q0 a 1 3e-310 r\n1 Q0 b 2 2e-310 r\n1 Q0 c 3 0e-400 r\n",
+    )
+    .unwrap();
+    let sub_out = Command::new(&rust_bin)
+        .args(["-q", "-m", "relstring"])
+        .arg(&qrels_path)
+        .arg(&subnormal_run)
+        .output()
+        .expect("Failed to run te-rust");
+    assert!(sub_out.status.success());
+    assert!(
+        sub_out.stderr.is_empty(),
+        "expected no stderr for subnormals/zero, got '{}'",
+        String::from_utf8_lossy(&sub_out.stderr)
+    );
+    let sub_rows = parse_ordered_rows(&String::from_utf8_lossy(&sub_out.stdout));
+    assert_eq!(
+        sub_rows,
+        vec![("relstring".to_string(), "1".to_string(), "'123'".to_string())]
+    );
 }
 
 /// Port of C PR #205's `test/test_rel_levels.sh`: verifies sparse distinct
