@@ -121,13 +121,15 @@ pub(crate) fn validate_rank_cutoffs(mut cutoffs: Vec<usize>) -> Result<Vec<usize
 }
 
 /// Sort and validate finite float cutoffs, rejecting empty lists, non-finite
-/// values, out-of-range values, and exact duplicates (including `-0.0` vs `0.0`).
+/// values, out-of-range values, exact duplicates (including `-0.0` vs `0.0`),
+/// and adjacent cutoffs whose formatted `{measure_name}_{:.2}` row names collide.
 pub(crate) fn validate_float_cutoffs(
     mut cutoffs: Vec<f64>,
+    measure_name: &str,
     label: &str,
     in_range: impl Fn(f64) -> bool,
     range_desc: &str,
-) -> Result<Vec<f64>, MeasureParseError> {
+) -> Result<(Vec<f64>, Vec<String>), MeasureParseError> {
     if cutoffs.is_empty() {
         return Err(MeasureParseError::new(format!("{} list must not be empty", label)));
     }
@@ -148,7 +150,19 @@ pub(crate) fn validate_float_cutoffs(
             return Err(MeasureParseError::new(format!("duplicate {} '{}'", label, w[0])));
         }
     }
-    Ok(cutoffs)
+    let sub_metrics: Vec<String> = cutoffs
+        .iter()
+        .map(|&v| format!("{}_{:.2}", measure_name, if v == 0.0 { 0.0 } else { v }))
+        .collect();
+    for i in 1..sub_metrics.len() {
+        if sub_metrics[i - 1] == sub_metrics[i] {
+            return Err(MeasureParseError::new(format!(
+                "cutoffs {} and {} both give the name '{}'",
+                cutoffs[i - 1], cutoffs[i], sub_metrics[i]
+            )));
+        }
+    }
+    Ok((cutoffs, sub_metrics))
 }
 
 /// Helper function to count the number of relevant documents retrieved up to a certain rank limit.

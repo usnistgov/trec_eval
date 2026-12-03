@@ -8,16 +8,13 @@ pub struct RprecMultAvgjgMeasure {
 
 impl RprecMultAvgjgMeasure {
     pub fn new(multipliers: Vec<f64>) -> Result<Self, MeasureParseError> {
-        let multipliers = validate_float_cutoffs(
+        let (multipliers, sub_metrics) = validate_float_cutoffs(
             multipliers,
+            "Rprec_mult_avgjg",
             "multiplier",
             |v| v > 0.0,
             "greater than 0.0",
         )?;
-        let sub_metrics = multipliers
-            .iter()
-            .map(|m| format!("Rprec_mult_avgjg_{:.2}", m))
-            .collect();
         Ok(Self {
             multipliers,
             sub_metrics,
@@ -174,12 +171,9 @@ mod tests {
     }
 
     #[test]
-    fn test_rprec_mult_avgjg_distinct_floats_same_label() {
-        let measure = RprecMultAvgjgMeasure::new(vec![1.001, 0.999]).unwrap();
-        assert_eq!(
-            measure.sub_metrics(),
-            vec!["Rprec_mult_avgjg_1.00", "Rprec_mult_avgjg_1.00"]
-        );
+    fn test_rprec_mult_avgjg_rejects_colliding_formatted_labels() {
+        let err = RprecMultAvgjgMeasure::new(vec![1.001, 0.999]).err().unwrap();
+        assert!(err.message.contains("both give the name 'Rprec_mult_avgjg_1.00'"));
     }
 
     #[test]

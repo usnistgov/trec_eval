@@ -8,13 +8,13 @@ pub struct IprecAtRecallMeasure {
 
 impl IprecAtRecallMeasure {
     pub fn new(cutoff_percents: Vec<f64>) -> Result<Self, MeasureParseError> {
-        let cutoff_percents = validate_float_cutoffs(
+        let (cutoff_percents, sub_metrics) = validate_float_cutoffs(
             cutoff_percents,
+            "iprec_at_recall",
             "recall level",
             |v| (0.0..=1.0).contains(&v),
             "between 0.0 and 1.0",
         )?;
-        let sub_metrics = cutoff_percents.iter().map(|p| format!("iprec_at_recall_{:.2}", p)).collect();
         Ok(Self { cutoff_percents, sub_metrics })
     }
 }
@@ -188,12 +188,9 @@ mod tests {
     }
 
     #[test]
-    fn test_iprec_at_recall_distinct_floats_same_label() {
-        let measure = IprecAtRecallMeasure::new(vec![0.504, 0.501]).unwrap();
-        assert_eq!(
-            measure.sub_metrics(),
-            vec!["iprec_at_recall_0.50", "iprec_at_recall_0.50"]
-        );
+    fn test_iprec_at_recall_rejects_colliding_formatted_labels() {
+        let err = IprecAtRecallMeasure::new(vec![0.504, 0.501]).err().unwrap();
+        assert!(err.message.contains("both give the name 'iprec_at_recall_0.50'"));
     }
 
     #[test]

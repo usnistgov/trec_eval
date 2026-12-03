@@ -100,8 +100,7 @@ pub struct MeasureParseError {
      - `iprec_at_recall`: `0.0 <= v && v <= 1.0`.
      - `Rprec_mult`, `Rprec_mult_avgjg`: `v > 0.0`.
   4. Sort ascending with `cutoff_percents.sort_by(f64::total_cmp)` before constructing `sub_metrics`.
-  5. Reject exact float duplicates (`cutoff_percents.windows(2).any(|w| w[0] == w[1])`, which also catches `-0.0` vs `0.0`).
-     - Distinct floats that round to the same `.2f` label (e.g. `0.999` and `1.001`) are allowed, matching C `trec_eval`.
+  5. Reject exact float duplicates (`cutoff_percents.windows(2).any(|w| w[0] == w[1])`, which also catches `-0.0` vs `0.0`) and adjacent cutoffs whose `{:.2}` formatted row names collide (e.g. `0.999` and `1.001`), matching C `trec_eval` (PR #213).
 - **Behavior:** Fixes wrong values for unsorted cutoffs (#57) and rejects invalid ranges / non-finite / duplicate cutoffs (#162).
 
 ### Family 3: Recall-Level Average — Single Output Row (1 measure)

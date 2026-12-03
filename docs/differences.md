@@ -23,7 +23,6 @@ On the CLI, syntax/specification errors (such as unknown measures, empty suffixe
   - `Rprec_mult` and `Rprec_mult_avgjg`: multipliers must be strictly positive ($> 0.0$).
   - `set_F`: weight $x$ must satisfy $x \ge 0.0$ ($x = 0$ is legal and equals `set_P`).
   - `rbp` and `rbp_resid`: persistence $p$ must lie in $[0.0, 1.0)$ ($p = 0$ is legal; $p = 1$ is rejected).
-- Exact duplicate float cutoffs (including `-0.0` alongside `0.0`) are rejected. Distinct floats that format to the same two-decimal label (e.g., `Rprec_mult.0.999,1.001`) remain allowed, matching C `trec_eval`.
 
 ### Gain Mappings (`G`, `ndcg`, `ndcg_rel`, `Rndcg`, `ndcg_p`, `rbp`, `--global-gains`)
 - Every entry in a gain map must have the form `<int>=<finite float>`.
@@ -39,7 +38,7 @@ On the CLI, syntax/specification errors (such as unknown measures, empty suffixe
 - Passing parameters to a parameterless measure (e.g., `-m map.5`) is rejected with exit status `2`.
 
 ### Collection Size (`-N` / `num_docs_in_coll`)
-- C `trec_eval` parses `-N` as a signed `long` (`0..=i64::MAX`), rejecting larger values. `te-rust` stores `num_docs_in_coll` as `usize` (`0..=u64::MAX` on 64-bit platforms) and computes `utility`'s non-retrieved non-relevant document count in `i128`, so values in `(i64::MAX, usize::MAX]` are accepted without overflow.
+- C `trec_eval` parses `-N` as a signed `long` (`0..=i64::MAX`), rejecting larger values. `te-rust` stores `num_docs_in_coll` as `usize` (`0..=u64::MAX` on 64-bit platforms) and computes `utility`'s non-retrieved non-relevant document count in `i128`, so values in `(i64::MAX, usize::MAX]` are accepted without overflow. I don't expect this to have any effect in normal use, it just makes parameter handling robust.
 
 ---
 
