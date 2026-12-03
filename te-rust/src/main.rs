@@ -140,6 +140,11 @@ fn main() {
         handle_help_flags(args.help_measures, args.help_measure.as_deref());
     }
 
+    if args.relevance_level < 0 {
+        eprintln!("te-rust: Unusable relevance level '{}'", args.relevance_level);
+        process::exit(1);
+    }
+
     // 2. Validate positional files
     let qrels_filename = match args.qrels_file {
         Some(f) => f,

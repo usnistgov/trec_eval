@@ -49,6 +49,13 @@ impl Evaluator {
         docno: Option<String>,
         rel: Option<String>,
     ) -> PyResult<Self> {
+        if relevance_level < 0 {
+            return Err(PyValueError::new_err(format!(
+                "Unusable relevance level '{}': relevance_level must be >= 0",
+                relevance_level
+            )));
+        }
+
         let mapping = ColumnMapping {
             qid,
             docno,

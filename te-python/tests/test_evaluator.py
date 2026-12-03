@@ -246,11 +246,15 @@ def test_sparse_rel_levels_and_extreme_relevance_level_issue_102():
     assert res_high.aggregate()["gm_bpref"] == pytest.approx(0.00001)
     assert res_high["2"]["rbp"] == pytest.approx(0.1)
 
-    # Negative relevance_level treats all judged (>= 0) docs as relevant
-    ev_neg = Evaluator(qrels, measures=["bpref", "gm_bpref"], relevance_level=-1)
-    res_neg = ev_neg.evaluate(run)
-    assert res_neg.aggregate()["bpref"] == pytest.approx(1.0)
-    assert res_neg.aggregate()["gm_bpref"] == pytest.approx(1.0)
+    # Issue #142.10: relevance_level=0 treats all judged (>= 0) docs as relevant; negative values are rejected
+    ev_zero = Evaluator(qrels, measures=["bpref", "gm_bpref"], relevance_level=0)
+    res_zero = ev_zero.evaluate(run)
+    assert res_zero.aggregate()["bpref"] == pytest.approx(1.0)
+    assert res_zero.aggregate()["gm_bpref"] == pytest.approx(1.0)
+
+    for neg_level in (-1, -2):
+        with pytest.raises(ValueError, match="Unusable relevance level"):
+            Evaluator(qrels, measures=["map"], relevance_level=neg_level)
 
     # Sparse huge qrels grades (including i64::MAX) work without excessive allocation
     huge_qrels = {"1": {"d1": 0, "d2": 10**9, "d3": (1 << 63) - 1}}

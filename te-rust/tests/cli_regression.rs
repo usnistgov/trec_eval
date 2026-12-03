@@ -365,11 +365,36 @@ fn test_regression_rel_levels_and_issue_102() {
         assert_val(&out, "issue102 huge -l", "gm_bpref", "all", "0.0000");
     }
 
-    let out = run_eval("issue102 negative -l", &["-q", "-l", "-1", "-m", "bpref", "-m", "gm_bpref"], &bpref_qrels, &bpref_run);
-    assert_val(&out, "issue102 negative -l", "bpref", "1", "1.0000");
-    assert_val(&out, "issue102 negative -l", "bpref", "2", "1.0000");
-    assert_val(&out, "issue102 negative -l", "bpref", "all", "1.0000");
-    assert_val(&out, "issue102 negative -l", "gm_bpref", "all", "1.0000");
+    // Issue #142.10: -l 0 remains legal (all judged >= 0 docs relevant), while negative -l exits 1
+    let out = run_eval("issue142 -l 0", &["-q", "-l", "0", "-m", "bpref", "-m", "gm_bpref"], &bpref_qrels, &bpref_run);
+    assert_val(&out, "issue142 -l 0", "bpref", "1", "1.0000");
+    assert_val(&out, "issue142 -l 0", "bpref", "2", "1.0000");
+    assert_val(&out, "issue142 -l 0", "bpref", "all", "1.0000");
+    assert_val(&out, "issue142 -l 0", "gm_bpref", "all", "1.0000");
+
+    for neg_l in ["-1", "-2"] {
+        let res = Command::new(&rust_bin)
+            .args(["-l", neg_l, "-m", "map"])
+            .arg(&bpref_qrels)
+            .arg(&bpref_run)
+            .output()
+            .expect("Failed to run te-rust");
+        let stderr = String::from_utf8_lossy(&res.stderr);
+        assert_eq!(
+            res.status.code(),
+            Some(1),
+            "expected exit 1 for -l {}, got {:?}; stderr={}",
+            neg_l,
+            res.status.code(),
+            stderr
+        );
+        assert!(
+            stderr.contains("Unusable relevance level"),
+            "expected 'Unusable relevance level' for -l {}, got '{}'",
+            neg_l,
+            stderr
+        );
+    }
 
     // --- Issue #97: topics whose qrels grades are all negative ---
     let neg_first_q = dir.join("neg-first.qrels");
