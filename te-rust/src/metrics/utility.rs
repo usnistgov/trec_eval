@@ -84,8 +84,11 @@ impl Measure for UtilityMeasure {
         let b = (num_ret - num_rel_ret) as f64;
         let c = (q_state.num_rel - num_rel_ret) as f64;
         
-        // d = num_docs_in_coll + num_rel_ret - num_ret - num_rel
-        let d = (config.num_docs_in_coll as i64 + num_rel_ret as i64 - num_ret as i64 - q_state.num_rel as i64) as f64;
+        // d = num_docs_in_coll - num_ret - (num_rel - num_rel_ret)
+        // Computed in i128 to avoid overflow when num_docs_in_coll is near or above i64::MAX.
+        let d = (config.num_docs_in_coll as i128
+            - num_ret as i128
+            - (q_state.num_rel as i128 - num_rel_ret as i128)) as f64;
 
         let score = self.params[0] * a +
                     self.params[1] * b +
@@ -152,5 +155,22 @@ mod tests {
         assert!(UtilityMeasure::new(vec![f64::NAN, -1.0, 0.0, 0.0], "nan,-1,0,0").is_err());
         assert!(UtilityMeasure::new(vec![1.0, f64::INFINITY, 0.0, 0.0], "1,inf,0,0").is_err());
         assert!(UtilityMeasure::new(vec![1.0, -1.0, f64::NEG_INFINITY, 0.0], "1,-1,-inf,0").is_err());
+    }
+
+    #[test]
+    fn test_utility_large_num_docs_in_coll_no_overflow() {
+        let measure = UtilityMeasure::new(vec![0.0, 0.0, 0.0, 1.0], "0,0,0,1").unwrap();
+        let state = EvalState::Standard(make_mock_state(vec![1, 0], 1));
+
+        // Issue #142.3: num_docs_in_coll == i64::MAX must not overflow when adding num_rel_ret.
+        let mut config = EvalConfig::default();
+        config.num_docs_in_coll = i64::MAX as usize;
+        let actual = measure.calc(&config, &state);
+        assert_eq!(actual, vec![MetricValue::Float((i64::MAX as i128 - 2) as f64)]);
+
+        // Values above i64::MAX (since num_docs_in_coll is usize) must also stay positive.
+        config.num_docs_in_coll = (i64::MAX as usize) + 1;
+        let actual = measure.calc(&config, &state);
+        assert_eq!(actual, vec![MetricValue::Float((i64::MAX as i128 - 1) as f64)]);
     }
 }

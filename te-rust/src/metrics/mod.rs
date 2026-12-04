@@ -37,7 +37,6 @@ pub mod yaap;
 pub mod bin_g;
 pub mod ndcg_rel;
 pub mod rndcg;
-pub mod ndcg_p;
 pub mod map_avgjg;
 pub mod precision_avgjg;
 pub mod rprec_mult_avgjg;

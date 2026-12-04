@@ -8,16 +8,13 @@ pub struct RprecMultAvgjgMeasure {
 
 impl RprecMultAvgjgMeasure {
     pub fn new(multipliers: Vec<f64>) -> Result<Self, MeasureParseError> {
-        let multipliers = validate_float_cutoffs(
+        let (multipliers, sub_metrics) = validate_float_cutoffs(
             multipliers,
+            "Rprec_mult_avgjg",
             "multiplier",
             |v| v > 0.0,
             "greater than 0.0",
         )?;
-        let sub_metrics = multipliers
-            .iter()
-            .map(|m| format!("Rprec_mult_avgjg_{:.2}", m))
-            .collect();
         Ok(Self {
             multipliers,
             sub_metrics,
@@ -72,21 +69,22 @@ impl Measure for RprecMultAvgjgMeasure {
                 continue;
             }
 
-            // Convert multipliers to integer rank cutoffs using C's + 0.9 cast rounding
-            let cutoffs: Vec<i64> = self
+            // Convert multipliers to rank cutoffs using C's trunc(m * num_rel + 0.9)
+            // Kept as f64 to avoid saturating to i64::MAX on huge multipliers (e.g. 1e19, 1e308).
+            let cutoffs: Vec<f64> = self
                 .multipliers
                 .iter()
-                .map(|&m| (m * q_state.num_rel as f64 + 0.9) as i64)
+                .map(|&m| (m * q_state.num_rel as f64 + 0.9).trunc())
                 .collect();
 
             let mut jg_results = vec![0.0; num_params];
             let mut current_cut = (num_params as i64) - 1;
 
             // Pre-fill cutoffs exceeding retrieved length
-            while current_cut >= 0 && cutoffs[current_cut as usize] > (q_state.num_ret as i64) {
+            while current_cut >= 0 && cutoffs[current_cut as usize] > (q_state.num_ret as f64) {
                 let cutoff = cutoffs[current_cut as usize];
-                jg_results[current_cut as usize] = if cutoff > 0 {
-                    (q_state.num_rel_ret as f64) / (cutoff as f64)
+                jg_results[current_cut as usize] = if cutoff > 0.0 {
+                    (q_state.num_rel_ret as f64) / cutoff
                 } else {
                     0.0
                 };
@@ -97,7 +95,7 @@ impl Measure for RprecMultAvgjgMeasure {
             let mut rel_so_far = q_state.num_rel_ret;
             for i in (1..=q_state.num_ret).rev() {
                 let precis = (rel_so_far as f64) / (i as f64);
-                while current_cut >= 0 && (i as i64) == cutoffs[current_cut as usize] {
+                while current_cut >= 0 && (i as f64) == cutoffs[current_cut as usize] {
                     jg_results[current_cut as usize] = precis;
                     current_cut -= 1;
                 }
@@ -174,12 +172,31 @@ mod tests {
     }
 
     #[test]
-    fn test_rprec_mult_avgjg_distinct_floats_same_label() {
-        let measure = RprecMultAvgjgMeasure::new(vec![1.001, 0.999]).unwrap();
-        assert_eq!(
-            measure.sub_metrics(),
-            vec!["Rprec_mult_avgjg_1.00", "Rprec_mult_avgjg_1.00"]
-        );
+    fn test_rprec_mult_avgjg_rejects_colliding_formatted_labels() {
+        let err = RprecMultAvgjgMeasure::new(vec![1.001, 0.999]).err().unwrap();
+        assert!(err.message.contains("both give the name 'Rprec_mult_avgjg_1.00'"));
+    }
+
+    #[test]
+    fn test_rprec_mult_avgjg_huge_multipliers_use_f64_trunc() {
+        let config = EvalConfig::default();
+        let state = EvalState::JudgmentGroups(vec![QueryEvalState {
+            qid: "301".to_string(),
+            run_id: "run".to_string(),
+            results_rel_list: vec![1, 0, 1, 0],
+            num_ret: 4,
+            num_rel: 2,
+            num_rel_ret: 2,
+            num_nonpool: 0,
+            num_unjudged_in_pool: 0,
+            rel_levels: std::collections::BTreeMap::from([(0, 2), (1, 2)]),
+        }]);
+
+        let m_big = RprecMultAvgjgMeasure::new(vec![1e19]).unwrap();
+        assert_eq!(m_big.calc(&config, &state), vec![MetricValue::Float(2.0 / 2e19)]);
+
+        let m_inf = RprecMultAvgjgMeasure::new(vec![1e308]).unwrap();
+        assert_eq!(m_inf.calc(&config, &state), vec![MetricValue::Float(0.0)]);
     }
 
     #[test]

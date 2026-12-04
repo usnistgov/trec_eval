@@ -100,8 +100,7 @@ pub struct MeasureParseError {
      - `iprec_at_recall`: `0.0 <= v && v <= 1.0`.
      - `Rprec_mult`, `Rprec_mult_avgjg`: `v > 0.0`.
   4. Sort ascending with `cutoff_percents.sort_by(f64::total_cmp)` before constructing `sub_metrics`.
-  5. Reject exact float duplicates (`cutoff_percents.windows(2).any(|w| w[0] == w[1])`, which also catches `-0.0` vs `0.0`).
-     - Distinct floats that round to the same `.2f` label (e.g. `0.999` and `1.001`) are allowed, matching C `trec_eval`.
+  5. Reject exact float duplicates (`cutoff_percents.windows(2).any(|w| w[0] == w[1])`, which also catches `-0.0` vs `0.0`) and adjacent cutoffs whose `{:.2}` formatted row names collide (e.g. `0.999` and `1.001`), matching C `trec_eval` (PR #213).
 - **Behavior:** Fixes wrong values for unsorted cutoffs (#57) and rejects invalid ranges / non-finite / duplicate cutoffs (#162).
 
 ### Family 3: Recall-Level Average — Single Output Row (1 measure)
@@ -132,8 +131,8 @@ pub struct MeasureParseError {
   - `new(beta: f64, params_str: &str) -> Result<Self, MeasureParseError>`
   - `beta` must be finite and `>= 0.0` (`0.0` is legal and equals `set_P`).
 - **`relstring`:**
-  - `new(len: usize, params_str: &str) -> Result<Self, MeasureParseError>`
-  - `len` must satisfy `len <= i64::MAX as usize`. (`0` is allowed and produces `''`, matching C `trec_eval`.)
+  - `new(len: usize, params_str: &str) -> Result<Self, MeasureParseError>` stores an integer length (`usize`).
+  - `from_params(params: Option<&str>)` accepts non-negative finite floating-point syntax (e.g. `relstring.1e300`) for C `trec_eval` compatibility, truncating toward zero and saturating at `usize::MAX` (`0` is allowed and produces `''`). Negative, non-finite, or multi-value parameters are rejected with exit 2.
 - **`rbp_resid`:**
   - Accepts only `p=<float>` (default `0.9`).
   - Rejects any unknown key (including numeric gain keys, which `rbp_resid` does not use), duplicate `p`, non-finite `p`, or `p` outside `[0.0, 1.0)`.
@@ -144,8 +143,8 @@ pub struct MeasureParseError {
   - Per-measure gains take precedence over `--global-gains`, matching `ndcg`/`G`.
   - `RbpMeasure::new(p: f64, gains_config: GainsConfig, params_str: &str) -> Result<Self, MeasureParseError>` (with a helper for parsing combined `p` + gain pairs).
 
-### Family 6: Gain-Map Measures (5 measures + `--global-gains`)
-**Measures:** `G`, `ndcg`, `ndcg_rel`, `Rndcg`, `ndcg_p`
+### Family 6: Gain-Map Measures (4 measures + `--global-gains`)
+**Measures:** `G`, `ndcg`, `ndcg_rel`, `Rndcg`
 
 - **`GainsConfig::parse(params_str: &str) -> Result<Self, MeasureParseError>`:**
   - Empty string yields an empty `custom_gains` map.

@@ -166,14 +166,8 @@ pub fn registry() -> &'static [MeasureSpec] {
         MeasureSpec {
             name: "relstring",
             status: Production,
-            usage: "relstring[.<len>]  relevance string length (default: 10)",
-            factory: |p| {
-                let len = match p {
-                    None => 10,
-                    Some(s) => s.trim().parse::<usize>().map_err(|_| MeasureParseError::new(format!("invalid length '{}'", s)))?,
-                };
-                Ok(Box::new(metrics::relstring::RelstringMeasure::new(len, p.unwrap_or(""))?))
-            },
+            usage: "relstring[.<len>]  integer relevance string length (accepts float syntax, truncated to int; default: 10)",
+            factory: |p| Ok(Box::new(metrics::relstring::RelstringMeasure::from_params(p)?)),
         },
         MeasureSpec { name: "set_P", status: Production, usage: "", factory: |p| { reject_params(p)?; Ok(Box::new(metrics::set_p::SetPMeasure::new())) } },
         MeasureSpec { name: "set_recall", status: Production, usage: "", factory: |p| { reject_params(p)?; Ok(Box::new(metrics::set_recall::SetRecallMeasure::new())) } },
@@ -183,7 +177,6 @@ pub fn registry() -> &'static [MeasureSpec] {
         MeasureSpec { name: "ndcg", status: Production, usage: "ndcg[.<rel>=<gain>,...]  optional relevance-to-gain mapping (default: gain = relevance level)", factory: |p| Ok(Box::new(metrics::ndcg::NdcgMeasure::new(p.unwrap_or(""))?)) },
         MeasureSpec { name: "ndcg_rel", status: Production, usage: "ndcg_rel[.<rel>=<gain>,...]  optional relevance-to-gain mapping (default: gain = relevance level)", factory: |p| Ok(Box::new(metrics::ndcg_rel::NdcgRelMeasure::new(p.unwrap_or(""))?)) },
         MeasureSpec { name: "Rndcg", status: Production, usage: "Rndcg[.<rel>=<gain>,...]  optional relevance-to-gain mapping (default: gain = relevance level)", factory: |p| Ok(Box::new(metrics::rndcg::RndcgMeasure::new(p.unwrap_or(""))?)) },
-        MeasureSpec { name: "ndcg_p", status: Production, usage: "ndcg_p[.<rel>=<gain>,...]  optional relevance-to-gain mapping (default: gain = relevance level)", factory: |p| Ok(Box::new(metrics::ndcg_p::NdcgPMeasure::new(p.unwrap_or(""))?)) },
         MeasureSpec { name: "rbp", status: Production, usage: "rbp[.p=<float>[,<rel>=<gain>,...]]  persistence parameter p (default: 0.9) and optional gain mapping", factory: |p| Ok(Box::new(metrics::rbp::RbpMeasure::from_params(p)?)) },
         MeasureSpec { name: "rbp_resid", status: Production, usage: "rbp_resid[.p=<float>]  persistence parameter p (default: 0.9)", factory: |p| Ok(Box::new(metrics::rbp_resid::RbpResidMeasure::from_params(p)?)) },
         MeasureSpec { name: "map_avgjg", status: Production, usage: "", factory: |p| { reject_params(p)?; Ok(Box::new(metrics::map_avgjg::MapAvgjgMeasure::new())) } },

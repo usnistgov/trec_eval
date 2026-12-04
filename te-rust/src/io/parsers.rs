@@ -6,6 +6,8 @@ use std::path::Path;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ParseError {
     EmptyFile,
+    NulByte { line_num: usize, column: usize },
+    BareCarriageReturn { line_num: usize, column: usize },
     InvalidFieldCount { line_num: usize, expected: usize, found: usize },
     InvalidInteger { line_num: usize, field: String, value: String },
     InvalidFloat { line_num: usize, field: String, value: String },
@@ -16,6 +18,12 @@ impl std::fmt::Display for ParseError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             ParseError::EmptyFile => write!(f, "File is empty"),
+            ParseError::NulByte { line_num, column } => {
+                write!(f, "NUL character at line {}, column {}", line_num, column)
+            }
+            ParseError::BareCarriageReturn { line_num, column } => {
+                write!(f, "Bare CR character at line {}, column {}", line_num, column)
+            }
             ParseError::InvalidFieldCount { line_num, expected, found } => {
                 write!(f, "Line {}: expected at least {} fields, found {}", line_num, expected, found)
             }
@@ -122,17 +130,67 @@ struct RawRun {
     line_num: usize,
 }
 
+/// Read the next physical line from `reader`, rejecting embedded NUL bytes and
+/// bare CR characters, stripping a leading UTF-8 BOM on line 1, and accepting
+/// LF or CRLF line endings. Returns `Ok(None)` at EOF.
+fn read_validated_line<'a, R: BufRead>(
+    reader: &mut R,
+    raw_buf: &'a mut Vec<u8>,
+    line_num: usize,
+) -> Result<Option<&'a str>, IOError> {
+    raw_buf.clear();
+    let n = reader.read_until(b'\n', raw_buf).map_err(IOError::FileReadError)?;
+    if n == 0 {
+        return Ok(None);
+    }
+
+    if let Some(idx) = raw_buf.iter().position(|&b| b == b'\0') {
+        return Err(IOError::FormatError(ParseError::NulByte {
+            line_num,
+            column: idx + 1,
+        }));
+    }
+
+    let mut slice = raw_buf.as_slice();
+    if line_num == 1 && slice.starts_with(&[0xEF, 0xBB, 0xBF]) {
+        slice = &slice[3..];
+    }
+
+    let content = if let Some(stripped) = slice.strip_suffix(b"\r\n") {
+        stripped
+    } else if let Some(stripped) = slice.strip_suffix(b"\n") {
+        stripped
+    } else {
+        slice
+    };
+
+    if let Some(idx) = content.iter().position(|&b| b == b'\r') {
+        return Err(IOError::FormatError(ParseError::BareCarriageReturn {
+            line_num,
+            column: idx + 1,
+        }));
+    }
+
+    let line_str = std::str::from_utf8(content).map_err(|e| {
+        IOError::FileReadError(io::Error::new(io::ErrorKind::InvalidData, e))
+    })?;
+
+    Ok(Some(line_str))
+}
+
 /// Parses standard qrels relevance judgments file format.
 pub fn parse_trec_qrels<P: AsRef<Path>>(path: P) -> Result<QrelsData, IOError> {
     let file = File::open(path).map_err(IOError::FileReadError)?;
-    let reader = BufReader::new(file);
+    let mut reader = BufReader::new(file);
     let mut raw_records = Vec::new();
     let mut comments = Vec::new();
+    let mut raw_buf = Vec::new();
     let mut line_num = 0;
 
-    for line_res in reader.lines() {
+    while let Some(line) = {
         line_num += 1;
-        let line = line_res.map_err(IOError::FileReadError)?;
+        read_validated_line(&mut reader, &mut raw_buf, line_num)?
+    } {
         let trimmed = line.trim();
 
         if trimmed.is_empty() {
@@ -239,14 +297,16 @@ struct RawQrelsJG {
 /// Parses judgment groups qrels format (qid  jg  docno  rel).
 pub fn parse_trec_qrels_jg<P: AsRef<Path>>(path: P) -> Result<QrelsJGData, IOError> {
     let file = File::open(path).map_err(IOError::FileReadError)?;
-    let reader = BufReader::new(file);
+    let mut reader = BufReader::new(file);
     let mut raw_records = Vec::new();
     let mut comments = Vec::new();
+    let mut raw_buf = Vec::new();
     let mut line_num = 0;
 
-    for line_res in reader.lines() {
+    while let Some(line) = {
         line_num += 1;
-        let line = line_res.map_err(IOError::FileReadError)?;
+        read_validated_line(&mut reader, &mut raw_buf, line_num)?
+    } {
         let trimmed = line.trim();
 
         if trimmed.is_empty() {
@@ -358,15 +418,17 @@ pub fn parse_trec_qrels_jg<P: AsRef<Path>>(path: P) -> Result<QrelsJGData, IOErr
 
 pub fn parse_trec_run<P: AsRef<Path>>(path: P) -> Result<RunData, IOError> {
     let file = File::open(path).map_err(IOError::FileReadError)?;
-    let reader = BufReader::new(file);
+    let mut reader = BufReader::new(file);
     let mut raw_records = Vec::new();
     let mut comments = Vec::new();
+    let mut raw_buf = Vec::new();
     let mut line_num = 0;
     let mut last_run_id = String::new();
 
-    for line_res in reader.lines() {
+    while let Some(line) = {
         line_num += 1;
-        let line = line_res.map_err(IOError::FileReadError)?;
+        read_validated_line(&mut reader, &mut raw_buf, line_num)?
+    } {
         let trimmed = line.trim();
 
         if trimmed.is_empty() {
@@ -406,6 +468,13 @@ pub fn parse_trec_run<P: AsRef<Path>>(path: P) -> Result<RunData, IOError> {
                 field: "sim".to_string(),
                 value: sim_str.to_string(),
             }));
+        }
+
+        if is_underflow_to_zero(sim_str, sim) {
+            eprintln!(
+                "Warning, line {}: value '{}' underflowed to '{}'.",
+                line_num, sim_str, sim
+            );
         }
 
         last_run_id = run_id.clone();
@@ -478,6 +547,17 @@ pub fn parse_trec_run<P: AsRef<Path>>(path: P) -> Result<RunData, IOError> {
     })
 }
 
+/// Returns `true` when a finite `f64` parsed from `s` underflowed to zero
+/// (parsed value is `0.0` or `-0.0`, yet the decimal significand has a non-zero
+/// digit). Non-zero subnormals and literal zeros return `false`.
+fn is_underflow_to_zero(s: &str, val: f64) -> bool {
+    if val != 0.0 {
+        return false;
+    }
+    let mantissa = s.split(['e', 'E']).next().unwrap_or("");
+    mantissa.bytes().any(|b| matches!(b, b'1'..=b'9'))
+}
+
 #[inline]
 fn mt_cmp_order(ord: std::cmp::Ordering) -> std::cmp::Ordering {
     ord
@@ -496,6 +576,10 @@ mod tests {
 
     impl TempFile {
         fn new(name: &str, contents: &str) -> Self {
+            Self::new_bytes(name, contents.as_bytes())
+        }
+
+        fn new_bytes(name: &str, contents: &[u8]) -> Self {
             static COUNTER: AtomicUsize = AtomicUsize::new(0);
             let id = COUNTER.fetch_add(1, Ordering::Relaxed);
             let path = std::env::temp_dir().join(format!(
@@ -505,7 +589,7 @@ mod tests {
                 name
             ));
             let mut f = File::create(&path).expect("failed to create temp test file");
-            f.write_all(contents.as_bytes()).expect("failed to write temp test file");
+            f.write_all(contents).expect("failed to write temp test file");
             Self { path }
         }
     }
@@ -581,5 +665,129 @@ mod tests {
         let jg = parse_trec_qrels_jg(&jg_file.path).expect("i64 jg grades should parse");
         assert_eq!(jg.queries.len(), 1);
         assert_eq!(jg.queries[0].groups[0].records[0].rel, i64::MAX);
+    }
+
+    #[test]
+    fn test_parsers_skip_leading_utf8_bom_and_reject_bom_only() {
+        let bom_qrels = TempFile::new_bytes("bom_qrels", b"\xef\xbb\xbf1 0 d1 1\n1 0 d2 0\n");
+        let q = parse_trec_qrels(&bom_qrels.path).expect("BOM qrels should parse");
+        assert_eq!(q.queries.len(), 1);
+        assert_eq!(q.queries[0].qid, "1");
+        assert_eq!(q.queries[0].records.len(), 2);
+
+        let qjg = parse_trec_qrels_jg(&bom_qrels.path).expect("BOM qrels_jg should parse");
+        assert_eq!(qjg.queries.len(), 1);
+        assert_eq!(qjg.queries[0].qid, "1");
+
+        let bom_comment = TempFile::new_bytes("bom_comment", b"\xef\xbb\xbf# header\n1 0 d1 1\n");
+        let qc = parse_trec_qrels(&bom_comment.path).expect("BOM comment qrels should parse");
+        assert_eq!(qc.queries.len(), 1);
+        assert_eq!(qc.queries[0].qid, "1");
+        assert_eq!(qc.comments, vec![" header"]);
+
+        let bom_run = TempFile::new_bytes("bom_run", b"\xef\xbb\xbf1 Q0 d1 1 3 r\n1 Q0 d2 2 1 r\n");
+        let r = parse_trec_run(&bom_run.path).expect("BOM run should parse");
+        assert_eq!(r.queries.len(), 1);
+        assert_eq!(r.queries[0].qid, "1");
+        assert_eq!(r.queries[0].records.len(), 2);
+
+        let bom_only = TempFile::new_bytes("bom_only", b"\xef\xbb\xbf");
+        assert!(matches!(
+            parse_trec_qrels(&bom_only.path),
+            Err(IOError::FormatError(ParseError::EmptyFile))
+        ));
+        assert!(matches!(
+            parse_trec_qrels_jg(&bom_only.path),
+            Err(IOError::FormatError(ParseError::EmptyFile))
+        ));
+        assert!(matches!(
+            parse_trec_run(&bom_only.path),
+            Err(IOError::FormatError(ParseError::EmptyFile))
+        ));
+    }
+
+    #[test]
+    fn test_parsers_reject_nul_bytes_with_location() {
+        let nul_field_q = TempFile::new_bytes("nul_field_q", b"1 0 d1\x00x 1\n");
+        assert!(matches!(
+            parse_trec_qrels(&nul_field_q.path),
+            Err(IOError::FormatError(ParseError::NulByte { line_num: 1, column: 7 }))
+        ));
+        assert!(matches!(
+            parse_trec_qrels_jg(&nul_field_q.path),
+            Err(IOError::FormatError(ParseError::NulByte { line_num: 1, column: 7 }))
+        ));
+
+        let nul_line_q = TempFile::new_bytes("nul_line_q", b"1 0 d1 1\n\x00\n1 0 d3 2\n");
+        assert!(matches!(
+            parse_trec_qrels(&nul_line_q.path),
+            Err(IOError::FormatError(ParseError::NulByte { line_num: 2, column: 1 }))
+        ));
+
+        let nul_field_r = TempFile::new_bytes("nul_field_r", b"1 Q0 d1\x00x 1 3 r\n");
+        assert!(matches!(
+            parse_trec_run(&nul_field_r.path),
+            Err(IOError::FormatError(ParseError::NulByte { line_num: 1, column: 8 }))
+        ));
+
+        let nul_line_r = TempFile::new_bytes("nul_line_r", b"1 Q0 d1 1 3 r\n\x00\n1 Q0 d3 3 1 r\n");
+        assert!(matches!(
+            parse_trec_run(&nul_line_r.path),
+            Err(IOError::FormatError(ParseError::NulByte { line_num: 2, column: 1 }))
+        ));
+    }
+
+    #[test]
+    fn test_parsers_reject_bare_cr_and_allow_crlf() {
+        let cr_run = TempFile::new_bytes("cr_run", b"1 Q0 d1 1 3 r\r1 Q0 d2 2 2 r\r");
+        assert!(matches!(
+            parse_trec_run(&cr_run.path),
+            Err(IOError::FormatError(ParseError::BareCarriageReturn { line_num: 1, column: 14 }))
+        ));
+
+        let mid_run = TempFile::new_bytes("mid_run", b"1 Q0 d1 1 3 r\n1 Q0 d2 2 2 r\r1 Q0 d3 3 1 r\n");
+        assert!(matches!(
+            parse_trec_run(&mid_run.path),
+            Err(IOError::FormatError(ParseError::BareCarriageReturn { line_num: 2, column: 14 }))
+        ));
+
+        let eof_cr_run = TempFile::new_bytes("eof_cr_run", b"1 Q0 d1 1 3 r\r");
+        assert!(matches!(
+            parse_trec_run(&eof_cr_run.path),
+            Err(IOError::FormatError(ParseError::BareCarriageReturn { line_num: 1, column: 14 }))
+        ));
+
+        let cr_qrels = TempFile::new_bytes("cr_qrels", b"1 0 d1 1\r1 0 d2 0\r");
+        assert!(matches!(
+            parse_trec_qrels(&cr_qrels.path),
+            Err(IOError::FormatError(ParseError::BareCarriageReturn { line_num: 1, column: 9 }))
+        ));
+        assert!(matches!(
+            parse_trec_qrels_jg(&cr_qrels.path),
+            Err(IOError::FormatError(ParseError::BareCarriageReturn { line_num: 1, column: 9 }))
+        ));
+
+        // CRLF line endings remain valid across all parsers
+        let crlf_q = TempFile::new_bytes("crlf_q", b"1 0 d1 1\r\n1 0 d2 0\r\n");
+        let q = parse_trec_qrels(&crlf_q.path).expect("CRLF qrels should parse");
+        assert_eq!(q.queries[0].records.len(), 2);
+        let qjg = parse_trec_qrels_jg(&crlf_q.path).expect("CRLF qrels_jg should parse");
+        assert_eq!(qjg.queries[0].groups[0].records.len(), 2);
+
+        let crlf_r = TempFile::new_bytes("crlf_r", b"1 Q0 d1 1 3 r\r\n1 Q0 d2 2 1 r\r\n");
+        let r = parse_trec_run(&crlf_r.path).expect("CRLF run should parse");
+        assert_eq!(r.queries[0].records.len(), 2);
+    }
+
+    #[test]
+    fn test_is_underflow_to_zero() {
+        for s in ["2e-400", "1e-400", "-1e-400", "1e-324", "0.0001e-325"] {
+            let v: f64 = s.parse().unwrap();
+            assert!(is_underflow_to_zero(s, v), "expected underflow for '{}'", s);
+        }
+        for s in ["0", "0.0", "-0.0", "+0.0", "0e-400", "0.0E-999", "3e-310", "5e-324", "1.5"] {
+            let v: f64 = s.parse().unwrap();
+            assert!(!is_underflow_to_zero(s, v), "did not expect underflow for '{}'", s);
+        }
     }
 }

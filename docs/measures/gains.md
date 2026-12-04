@@ -26,21 +26,14 @@ where:
 
 ## NDCG Variants
 
-### 1. Exponential Gains (`ndcg_p`)
-Computes NDCG using exponential gains $\text{gain}(r) = 2^r - 1$:
-
-$$\text{gain}(r) = 2^r - 1$$
-
-- Usage: `-m ndcg_p`
-
-### 2. Relative Relevance Level Gains (`ndcg_rel`)
+### 1. Relative Relevance Level Gains (`ndcg_rel`)
 Maps relevance grades to binary indicators relative to the relevance threshold cutoff $l$:
 
 $$\text{gain}(r) = \begin{cases} 1.0 & \text{if } r \ge l \\ 0.0 & \text{otherwise} \end{cases}$$
 
 - Usage: `-m ndcg_rel`
 
-### 3. R-NDCG (`Rndcg`)
+### 2. R-NDCG (`Rndcg`)
 Computes NDCG evaluated at rank $R$, where $R$ is the total count of relevant documents in the collection:
 
 $$\text{Rndcg} = \text{NDCG}@R$$

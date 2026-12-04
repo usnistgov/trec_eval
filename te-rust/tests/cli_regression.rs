@@ -97,6 +97,7 @@ fn test_regression_parameter_validation_and_exit_codes() {
         &["-m", "P@"],
         &["-m", "ndcg."],
         &["-m", "unknown_measure"],
+        &["-m", "ndcg_p"],
         &["--global-gains", "1=x", "-m", "ndcg"],
     ];
     for args in exit_1_cases {
@@ -130,6 +131,9 @@ fn test_regression_parameter_validation_and_exit_codes() {
         "ndcg_cut.0",
         "P.5,5",
         "iprec_at_recall.0.5,0.5",
+        "iprec_at_recall.0.101,0.104",
+        "Rprec_mult.0.999,1.001",
+        "Rprec_mult_avgjg.0.999,1.001",
         "set_F.nan",
         "set_F.inf",
         "rbp.p=nan",
@@ -141,6 +145,9 @@ fn test_regression_parameter_validation_and_exit_codes() {
         "Rprec_mult.0",
         "Rprec_mult_avgjg.0",
         "set_F.-0.5",
+        "relstring.-1",
+        "relstring.-1e300",
+        "relstring.5,10",
         "rbp.p=1",
         "rbp.p=-0.5",
         "rbp_resid.p=1.5",
@@ -178,6 +185,9 @@ fn test_regression_parameter_validation_and_exit_codes() {
         &["-m", "rbp.p=0"],
         &["-m", "rbp.p=0.5,1=2,2=5"],
         &["-q", "-m", "relstring.0"],
+        &["-q", "-m", "relstring.1e300"],
+        &["-m", "Rprec_mult.1e19"],
+        &["-m", "Rprec_mult.1e308"],
     ] {
         let out = Command::new(&rust_bin)
             .args(args)
@@ -273,6 +283,59 @@ fn test_regression_run_score_validation_issue_107() {
             stderr
         );
     }
+
+    // Issue #143.13: underflow to zero warns on stderr; non-zero subnormals and literal zeros stay silent
+    let under_run = dir.join("under.run");
+    std::fs::write(
+        &under_run,
+        "1 Q0 a 1 2e-400 r\n1 Q0 b 2 1e-400 r\n1 Q0 c 3 -1e-400 r\n",
+    )
+    .unwrap();
+    let under_out = Command::new(&rust_bin)
+        .args(["-q", "-m", "relstring"])
+        .arg(&qrels_path)
+        .arg(&under_run)
+        .output()
+        .expect("Failed to run te-rust");
+    assert!(under_out.status.success());
+    let under_stderr = String::from_utf8_lossy(&under_out.stderr);
+    for tok in ["2e-400", "1e-400", "-1e-400"] {
+        assert!(
+            under_stderr.contains(tok) && under_stderr.contains("underflowed"),
+            "expected underflow warning for '{}', got '{}'",
+            tok,
+            under_stderr
+        );
+    }
+    let under_rows = parse_ordered_rows(&String::from_utf8_lossy(&under_out.stdout));
+    assert_eq!(
+        under_rows,
+        vec![("relstring".to_string(), "1".to_string(), "'321'".to_string())]
+    );
+
+    let subnormal_run = dir.join("subnormal.run");
+    std::fs::write(
+        &subnormal_run,
+        "1 Q0 a 1 3e-310 r\n1 Q0 b 2 2e-310 r\n1 Q0 c 3 0e-400 r\n",
+    )
+    .unwrap();
+    let sub_out = Command::new(&rust_bin)
+        .args(["-q", "-m", "relstring"])
+        .arg(&qrels_path)
+        .arg(&subnormal_run)
+        .output()
+        .expect("Failed to run te-rust");
+    assert!(sub_out.status.success());
+    assert!(
+        sub_out.stderr.is_empty(),
+        "expected no stderr for subnormals/zero, got '{}'",
+        String::from_utf8_lossy(&sub_out.stderr)
+    );
+    let sub_rows = parse_ordered_rows(&String::from_utf8_lossy(&sub_out.stdout));
+    assert_eq!(
+        sub_rows,
+        vec![("relstring".to_string(), "1".to_string(), "'123'".to_string())]
+    );
 }
 
 /// Port of C PR #205's `test/test_rel_levels.sh`: verifies sparse distinct
@@ -365,11 +428,36 @@ fn test_regression_rel_levels_and_issue_102() {
         assert_val(&out, "issue102 huge -l", "gm_bpref", "all", "0.0000");
     }
 
-    let out = run_eval("issue102 negative -l", &["-q", "-l", "-1", "-m", "bpref", "-m", "gm_bpref"], &bpref_qrels, &bpref_run);
-    assert_val(&out, "issue102 negative -l", "bpref", "1", "1.0000");
-    assert_val(&out, "issue102 negative -l", "bpref", "2", "1.0000");
-    assert_val(&out, "issue102 negative -l", "bpref", "all", "1.0000");
-    assert_val(&out, "issue102 negative -l", "gm_bpref", "all", "1.0000");
+    // Issue #142.10: -l 0 remains legal (all judged >= 0 docs relevant), while negative -l exits 1
+    let out = run_eval("issue142 -l 0", &["-q", "-l", "0", "-m", "bpref", "-m", "gm_bpref"], &bpref_qrels, &bpref_run);
+    assert_val(&out, "issue142 -l 0", "bpref", "1", "1.0000");
+    assert_val(&out, "issue142 -l 0", "bpref", "2", "1.0000");
+    assert_val(&out, "issue142 -l 0", "bpref", "all", "1.0000");
+    assert_val(&out, "issue142 -l 0", "gm_bpref", "all", "1.0000");
+
+    for neg_l in ["-1", "-2"] {
+        let res = Command::new(&rust_bin)
+            .args(["-l", neg_l, "-m", "map"])
+            .arg(&bpref_qrels)
+            .arg(&bpref_run)
+            .output()
+            .expect("Failed to run te-rust");
+        let stderr = String::from_utf8_lossy(&res.stderr);
+        assert_eq!(
+            res.status.code(),
+            Some(1),
+            "expected exit 1 for -l {}, got {:?}; stderr={}",
+            neg_l,
+            res.status.code(),
+            stderr
+        );
+        assert!(
+            stderr.contains("Unusable relevance level"),
+            "expected 'Unusable relevance level' for -l {}, got '{}'",
+            neg_l,
+            stderr
+        );
+    }
 
     // --- Issue #97: topics whose qrels grades are all negative ---
     let neg_first_q = dir.join("neg-first.qrels");
@@ -565,4 +653,89 @@ fn test_regression_gm_measures_average_complete_issue_58() {
     assert_eq!(aqc_rows.get(&("num_q".to_string(), "all".to_string())).map(|s| s.as_str()), Some("3"));
     assert_eq!(aqc_rows.get(&("gm_map".to_string(), "all".to_string())).map(|s| s.as_str()), Some("0.0045"));
     assert_eq!(aqc_rows.get(&("gm_bpref".to_string(), "all".to_string())).map(|s| s.as_str()), Some("0.0074"));
+}
+
+#[test]
+fn test_regression_missing_qrels_topics_issue_141() {
+    struct TempDirGuard(PathBuf);
+    impl Drop for TempDirGuard {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    let dir = std::env::temp_dir().join(format!("te_rust_issue_141_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("failed to create temp dir");
+    let _guard = TempDirGuard(dir.clone());
+    let rust_bin = get_te_rust_bin();
+
+    let three_q = dir.join("three.qrels");
+    let gap_r = dir.join("gap.run");
+    let disjoint_r = dir.join("disjoint.run");
+    std::fs::write(
+        &three_q,
+        "1 0 d1 1\n1 0 d2 0\n2 0 d1 0\n2 0 d2 1\n3 0 d1 1\n3 0 d2 1\n",
+    )
+    .unwrap();
+    std::fs::write(&gap_r, "1 Q0 d1 1 2 r\n1 Q0 d2 2 1 r\n3 Q0 d2 1 2 r\n").unwrap();
+    std::fs::write(&disjoint_r, "99 Q0 d1 1 2 r\n").unwrap();
+
+    // Without -c: warn on stderr for missing topic 2, evaluate topics 1 & 3, exit 0
+    let gap_out = Command::new(&rust_bin)
+        .args(["-q", "-m", "num_q", "-m", "num_ret"])
+        .arg(&three_q)
+        .arg(&gap_r)
+        .output()
+        .expect("Failed to run te-rust");
+    assert!(gap_out.status.success());
+    let gap_err = String::from_utf8_lossy(&gap_out.stderr);
+    assert!(
+        gap_err.contains("qrels qid '2' not found in results"),
+        "expected missing-topic warning, got '{}'",
+        gap_err
+    );
+    let gap_rows: HashMap<(String, String), String> =
+        parse_ordered_rows(&String::from_utf8_lossy(&gap_out.stdout))
+            .into_iter()
+            .map(|(m, q, v)| ((m, q), v))
+            .collect();
+    assert_eq!(gap_rows.get(&("num_q".to_string(), "all".to_string())).map(|s| s.as_str()), Some("2"));
+    assert_eq!(gap_rows.get(&("num_ret".to_string(), "all".to_string())).map(|s| s.as_str()), Some("3"));
+
+    // With -c: evaluate all 3 topics with no warning on stderr
+    let gap_c = Command::new(&rust_bin)
+        .args(["-c", "-m", "num_q", "-m", "num_ret"])
+        .arg(&three_q)
+        .arg(&gap_r)
+        .output()
+        .expect("Failed to run te-rust");
+    assert!(gap_c.status.success());
+    assert!(
+        gap_c.stderr.is_empty(),
+        "expected empty stderr with -c, got '{}'",
+        String::from_utf8_lossy(&gap_c.stderr)
+    );
+    let gap_c_rows: HashMap<(String, String), String> =
+        parse_ordered_rows(&String::from_utf8_lossy(&gap_c.stdout))
+            .into_iter()
+            .map(|(m, q, v)| ((m, q), v))
+            .collect();
+    assert_eq!(gap_c_rows.get(&("num_q".to_string(), "all".to_string())).map(|s| s.as_str()), Some("3"));
+    assert_eq!(gap_c_rows.get(&("num_ret".to_string(), "all".to_string())).map(|s| s.as_str()), Some("3"));
+
+    // Zero overlapping topics without -c: exit 7 with empty stdout
+    let disj = Command::new(&rust_bin)
+        .args(["-m", "num_ret"])
+        .arg(&three_q)
+        .arg(&disjoint_r)
+        .output()
+        .expect("Failed to run te-rust");
+    assert_eq!(disj.status.code(), Some(7));
+    assert!(disj.stdout.is_empty());
+    let disj_err = String::from_utf8_lossy(&disj.stderr);
+    assert!(
+        disj_err.contains("No queries with both results and relevance info"),
+        "expected zero-overlap error, got '{}'",
+        disj_err
+    );
 }
