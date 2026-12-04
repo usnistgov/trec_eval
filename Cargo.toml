@@ -11,9 +11,9 @@ rust-version = "1.85.0"
 
 [workspace.metadata.trec_eval_ref]
 # Pinned C trec_eval commit used by live C-parity tests (te-rust/tests/c_parity.rs).
-# Currently pinned to v10.0. Update this SHA (and note the release/PR here) to
-# advance the C parity baseline.
-commit = "f4253652c8efd0d86ddffd0d163cc0a0f813111a"
+# Currently pinned to v10.0-rc4 (includes PRs #212-#215). Update this SHA (and note
+# the release/PR here) to advance the C parity baseline.
+commit = "5a3423cf19024371c2ca8c666ac70d83b4a36b71"
 
 
 [profile.release]
