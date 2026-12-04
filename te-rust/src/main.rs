@@ -257,7 +257,17 @@ fn main() {
     };
 
 
-    // 7. Print query results
+    // 7. Report missing qrels topics (without -c) and exit 7 if no topics overlap
+    for qid in &output.missing_qids {
+        eprintln!("te-rust: warning: qrels qid '{}' not found in results", qid);
+    }
+
+    if output.num_queries_evaluated == 0 {
+        eprintln!("te-rust: No queries with both results and relevance info");
+        process::exit(7);
+    }
+
+    // 8. Print query results
     if config.query_flag {
         for q_eval in &output.query_results {
             for (name, val, format) in &q_eval.scores {
@@ -266,7 +276,7 @@ fn main() {
         }
     }
 
-    // 8. Print summary results
+    // 9. Print summary results
     if config.summary_flag && output.num_queries_evaluated > 0 {
         for s_eval in &output.summary_results {
             if let (Some(ci), true) = (&s_eval.ci, args.ci_pretty) {

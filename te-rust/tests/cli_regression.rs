@@ -654,3 +654,88 @@ fn test_regression_gm_measures_average_complete_issue_58() {
     assert_eq!(aqc_rows.get(&("gm_map".to_string(), "all".to_string())).map(|s| s.as_str()), Some("0.0045"));
     assert_eq!(aqc_rows.get(&("gm_bpref".to_string(), "all".to_string())).map(|s| s.as_str()), Some("0.0074"));
 }
+
+#[test]
+fn test_regression_missing_qrels_topics_issue_141() {
+    struct TempDirGuard(PathBuf);
+    impl Drop for TempDirGuard {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    let dir = std::env::temp_dir().join(format!("te_rust_issue_141_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("failed to create temp dir");
+    let _guard = TempDirGuard(dir.clone());
+    let rust_bin = get_te_rust_bin();
+
+    let three_q = dir.join("three.qrels");
+    let gap_r = dir.join("gap.run");
+    let disjoint_r = dir.join("disjoint.run");
+    std::fs::write(
+        &three_q,
+        "1 0 d1 1\n1 0 d2 0\n2 0 d1 0\n2 0 d2 1\n3 0 d1 1\n3 0 d2 1\n",
+    )
+    .unwrap();
+    std::fs::write(&gap_r, "1 Q0 d1 1 2 r\n1 Q0 d2 2 1 r\n3 Q0 d2 1 2 r\n").unwrap();
+    std::fs::write(&disjoint_r, "99 Q0 d1 1 2 r\n").unwrap();
+
+    // Without -c: warn on stderr for missing topic 2, evaluate topics 1 & 3, exit 0
+    let gap_out = Command::new(&rust_bin)
+        .args(["-q", "-m", "num_q", "-m", "num_ret"])
+        .arg(&three_q)
+        .arg(&gap_r)
+        .output()
+        .expect("Failed to run te-rust");
+    assert!(gap_out.status.success());
+    let gap_err = String::from_utf8_lossy(&gap_out.stderr);
+    assert!(
+        gap_err.contains("qrels qid '2' not found in results"),
+        "expected missing-topic warning, got '{}'",
+        gap_err
+    );
+    let gap_rows: HashMap<(String, String), String> =
+        parse_ordered_rows(&String::from_utf8_lossy(&gap_out.stdout))
+            .into_iter()
+            .map(|(m, q, v)| ((m, q), v))
+            .collect();
+    assert_eq!(gap_rows.get(&("num_q".to_string(), "all".to_string())).map(|s| s.as_str()), Some("2"));
+    assert_eq!(gap_rows.get(&("num_ret".to_string(), "all".to_string())).map(|s| s.as_str()), Some("3"));
+
+    // With -c: evaluate all 3 topics with no warning on stderr
+    let gap_c = Command::new(&rust_bin)
+        .args(["-c", "-m", "num_q", "-m", "num_ret"])
+        .arg(&three_q)
+        .arg(&gap_r)
+        .output()
+        .expect("Failed to run te-rust");
+    assert!(gap_c.status.success());
+    assert!(
+        gap_c.stderr.is_empty(),
+        "expected empty stderr with -c, got '{}'",
+        String::from_utf8_lossy(&gap_c.stderr)
+    );
+    let gap_c_rows: HashMap<(String, String), String> =
+        parse_ordered_rows(&String::from_utf8_lossy(&gap_c.stdout))
+            .into_iter()
+            .map(|(m, q, v)| ((m, q), v))
+            .collect();
+    assert_eq!(gap_c_rows.get(&("num_q".to_string(), "all".to_string())).map(|s| s.as_str()), Some("3"));
+    assert_eq!(gap_c_rows.get(&("num_ret".to_string(), "all".to_string())).map(|s| s.as_str()), Some("3"));
+
+    // Zero overlapping topics without -c: exit 7 with empty stdout
+    let disj = Command::new(&rust_bin)
+        .args(["-m", "num_ret"])
+        .arg(&three_q)
+        .arg(&disjoint_r)
+        .output()
+        .expect("Failed to run te-rust");
+    assert_eq!(disj.status.code(), Some(7));
+    assert!(disj.stdout.is_empty());
+    let disj_err = String::from_utf8_lossy(&disj.stderr);
+    assert!(
+        disj_err.contains("No queries with both results and relevance info"),
+        "expected zero-overlap error, got '{}'",
+        disj_err
+    );
+}

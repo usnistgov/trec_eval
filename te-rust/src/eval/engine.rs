@@ -29,6 +29,8 @@ pub struct EvaluationOutput {
     pub summary_results: Vec<SummaryEvaluation>,
     pub num_queries_evaluated: usize,
     pub total_qrels_queries: usize,
+    /// Qrels topic IDs absent from the run when `-c` (`average_complete_flag`) is false.
+    pub missing_qids: Vec<String>,
 }
 
 /// Evaluates a run against relevance judgments using the supplied active measures and configuration.
@@ -51,9 +53,12 @@ pub fn evaluate_run(
 
     // Collect topic IDs in alphabetical qid order (matching qrels ordering)
     let mut eval_qids = Vec::new();
+    let mut missing_qids = Vec::new();
     for qrels_q in &qrels.queries {
         if config.average_complete_flag || run_by_qid.contains_key(&qrels_q.qid) {
             eval_qids.push(qrels_q.qid.clone());
+        } else {
+            missing_qids.push(qrels_q.qid.clone());
         }
     }
     let num_queries_evaluated = eval_qids.len();
@@ -165,6 +170,7 @@ pub fn evaluate_run(
         summary_results,
         num_queries_evaluated,
         total_qrels_queries,
+        missing_qids,
     }
 }
 
@@ -188,9 +194,12 @@ pub fn evaluate_run_jg(
     }
 
     let mut eval_qids = Vec::new();
+    let mut missing_qids = Vec::new();
     for qrels_q in &qrels.queries {
         if config.average_complete_flag || run_by_qid.contains_key(&qrels_q.qid) {
             eval_qids.push(qrels_q.qid.clone());
+        } else {
+            missing_qids.push(qrels_q.qid.clone());
         }
     }
     let num_queries_evaluated = eval_qids.len();
@@ -303,6 +312,7 @@ pub fn evaluate_run_jg(
         summary_results,
         num_queries_evaluated,
         total_qrels_queries,
+        missing_qids,
     }
 }
 
@@ -425,11 +435,13 @@ mod tests {
         let mut config = EvalConfig::default();
         let out_no_c = evaluate_run(&qrels, &run, &measures, &config, None);
         assert_eq!(out_no_c.num_queries_evaluated, 0);
+        assert_eq!(out_no_c.missing_qids, vec!["1", "2", "3"]);
         assert!(out_no_c.summary_results.is_empty());
 
         config.average_complete_flag = true;
         let out_c = evaluate_run(&qrels, &run, &measures, &config, None);
         assert_eq!(out_c.num_queries_evaluated, 3);
+        assert!(out_c.missing_qids.is_empty());
         assert_eq!(summary_value(&out_c, "num_q"), &MetricValue::Integer(3));
         assert_eq!(summary_value(&out_c, "map"), &MetricValue::Float(0.0));
         for name in ["gm_map", "gm_bpref"] {
