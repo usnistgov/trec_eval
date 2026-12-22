@@ -21,6 +21,14 @@ Each stage begins with a design discussion, and creates a design document before
 
 Stages and features are coded in branches, and folded back into the main branch once they have been tested.
 
+Before reporting implementation work complete, launch a fresh, independent
+`code-review` subagent to review all changes made for the task, including
+committed branch changes and uncommitted changes. Provide the task requirements
+and the appropriate base branch, but not the implementation agent's conclusions.
+Address substantive findings, rerun relevant tests, and report any unresolved
+findings or inability to run the review. Repeat the review if subsequent fixes
+materially change the implementation.
+
 ## Testing
 
 ### Running Tests
