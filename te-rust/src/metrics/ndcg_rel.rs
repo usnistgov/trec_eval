@@ -135,11 +135,15 @@ impl Measure for NdcgRelMeasure {
                     i += 1;
                 }
 
-                if num_rel > num_rel_ret && ideal_dcg > 0.0 {
+                if ideal_dcg > 0.0 {
                     sum += ((num_rel - num_rel_ret) as f64) * results_dcg / ideal_dcg;
                 }
 
-                let score = if num_rel > 0 { sum / (num_rel as f64) } else { 0.0 };
+                let score = if num_rel > 0 && sum > 0.0 {
+                    sum / (num_rel as f64)
+                } else {
+                    0.0
+                };
                 vec![MetricValue::Float(score)]
     }
 }
@@ -154,6 +158,8 @@ impl Default for NdcgRelMeasure {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::eval::alignment::align_query;
+    use crate::io::{QrelsQuery, QrelsRecord, RunQuery, RunRecord};
     use crate::metrics::common::make_mock_state;
 
     #[test]
@@ -172,5 +178,54 @@ mod tests {
         assert!(NdcgRelMeasure::new("1=x").is_err());
         assert!(NdcgRelMeasure::new("1=nan").is_err());
         assert!(NdcgRelMeasure::new("1=2,1=5").is_err());
+    }
+
+    #[test]
+    fn test_ndcg_rel_negative_total_is_zero() {
+        let qrels = QrelsQuery {
+            qid: "0".to_string(),
+            records: vec![
+                QrelsRecord { docno: "e".to_string(), rel: 1 },
+                QrelsRecord { docno: "f".to_string(), rel: 0 },
+            ],
+        };
+        let run = RunQuery {
+            qid: "0".to_string(),
+            records: vec![
+                RunRecord { docno: "f".to_string(), sim: 2.0 },
+                RunRecord { docno: "e".to_string(), sim: 1.0 },
+            ],
+        };
+        let measure = NdcgRelMeasure::new("0=-1,1=1").unwrap();
+        let state = align_query(Some(&run), &qrels, "r", 1, usize::MAX, false);
+        let actual = measure.calc(&EvalConfig::default(), &EvalState::Standard(state));
+        assert_eq!(actual, vec![MetricValue::Float(0.0)]);
+    }
+
+    #[test]
+    fn test_ndcg_rel_negative_custom_level_always_applies_missing_term() {
+        let qrels = QrelsQuery {
+            qid: "0".to_string(),
+            records: vec![
+                QrelsRecord { docno: "a".to_string(), rel: 1 },
+                QrelsRecord { docno: "b".to_string(), rel: 0 },
+            ],
+        };
+        let run = RunQuery {
+            qid: "0".to_string(),
+            records: vec![
+                RunRecord { docno: "x".to_string(), sim: 3.0 },
+                RunRecord { docno: "a".to_string(), sim: 2.0 },
+                RunRecord { docno: "y".to_string(), sim: 1.0 },
+            ],
+        };
+        let measure = NdcgRelMeasure::new("-1=1").unwrap();
+        let state = align_query(Some(&run), &qrels, "r", 1, usize::MAX, false);
+        let actual = measure.calc(&EvalConfig::default(), &EvalState::Standard(state));
+        if let MetricValue::Float(score) = actual[0] {
+            assert!((score - 0.5).abs() < 1e-12, "expected 0.5, got {}", score);
+        } else {
+            panic!("Expected float value");
+        }
     }
 }

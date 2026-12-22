@@ -13,6 +13,15 @@ This document tracks active design questions, structural decisions, and implemen
 
 ## Resolved Issues
 
+### 60. Gain-map corner cases in `rbp` and `ndcg_rel`
+*   **Type**: bug
+*   **Status**: Resolved
+*   **Description**:
+    1. `rbp` gain-map precedence and zero-anchored normalization were already implemented. Normalization does not give unjudged documents a gain unless a negative-level gain is explicitly configured.
+    2. `ndcg_rel` stores a topic score only when the accumulated normalized gain is positive.
+    3. `ndcg_rel` applies the final missing-relevant-doc term `(num_rel - num_rel_ret) * results_dcg / ideal_dcg`, including when the difference is negative.
+    4. For compatibility with C, custom gains for negative relevance levels retain their existing effect on unjudged documents; changing that behavior is a separate design question.
+
 ### 28. Predefined Measure Group Definitions & Output Parity
 *   **Type**: bug
 *   **Status**: Resolved
