@@ -119,7 +119,9 @@ te_calc_Rndcg(const EPI * epi, const REL_INFO * rel_info,
                    i, cur_level, results_gain, results_dcg,
                    ideal_gain, ideal_dcg, sum);
     }
-    if (i < res_rels.num_ret) {
+    /* Include the final retrieval cutoff even if the last retrieved doc
+       was consumed by the iteration that exhausted the positive ideal gains. */
+    if (ideal_gain <= 0.0) {
         while (i < res_rels.num_ret) {
             /* Calculate change in results dcg */
             results_gain = get_gain(res_rels.results_rel_list[i], &gains);
