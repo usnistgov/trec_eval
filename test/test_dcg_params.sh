@@ -74,3 +74,16 @@ run_eval "per-query with distinct params" "$BIN" -q -n -m dcg.1=3 -m ideal_dcg.2
 assert_val "per-query with distinct params" dcg_1=3 1 4.2619
 assert_val "per-query with distinct params" ideal_dcg_2=5 1 5.6309
 assert_val "per-query with distinct params" ndcg 1 0.8597
+
+# One relevant document: R=1. At depth 2, nDCG@1 is zero and
+# nDCG@2 is 1/log2(3), so their average should be 0.3155.
+printf '1 0 a 1\n1 0 b 0\n' > "$TMPDIR/r.qrels"
+printf '1 Q0 b 1 3 r\n1 Q0 a 2 2 r\n1 Q0 c 3 1 r\n' > "$TMPDIR/r.run"
+for depth in 1 2 3; do
+    run_eval "final Rndcg cutoff at depth $depth" "$BIN" -m Rndcg -M "$depth" "$TMPDIR/r.qrels" "$TMPDIR/r.run"
+    if [ "$depth" = 1 ]; then
+        assert_val "before retrieval of a" Rndcg all 0.0000
+    else
+        assert_val "after retrieval of a" Rndcg all 0.3155
+    fi
+done
