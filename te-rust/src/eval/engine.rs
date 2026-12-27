@@ -1,9 +1,9 @@
 use std::collections::HashMap;
 
 use crate::eval::alignment::{align_query, align_query_jg};
-use crate::eval::bootstrap::{bootstrap_ci_with_aggregator, bootstrap_mean_ci, BootstrapConfig, ConfidenceInterval};
+use crate::eval::bootstrap::{bootstrap_ci_with_aggregator, BootstrapConfig, ConfidenceInterval};
 use crate::io::{QrelsData, QrelsJGData, QrelsJGQuery, QrelsQuery, RunData, RunQuery};
-use crate::metrics::{EvalConfig, EvalState, Measure, MetricValue, ValueFormat};
+use crate::metrics::{Aggregation, EvalConfig, EvalState, Measure, MetricValue, ValueFormat};
 
 
 /// Evaluation scores for a single topic query.
@@ -126,44 +126,18 @@ pub fn evaluate_run(
         }
     }
 
-    let mut summary_results = Vec::new();
     let total_qrels_queries = qrels.queries.len();
-
-    if config.summary_flag && num_queries_evaluated > 0 {
-        for (m_idx, m) in measures.iter().enumerate() {
-            if !m.is_summary_enabled() {
-                continue;
-            }
-            let mut totals = running_totals[m_idx].clone();
-            m.average(&mut totals, num_queries_evaluated);
-
-            let sub_names = m.sub_metrics();
-            for (sub_idx, val) in totals.into_iter().enumerate() {
-                let name = sub_names[sub_idx].clone();
-
-                let ci = if let (Some(boot_config), ValueFormat::Float) = (ci_config, m.format()) {
-                    let scores = &query_scores_per_measure[m_idx][sub_idx];
-                    let is_geo_mean = m.name() == "gm_map" || m.name() == "gm_bpref";
-                    if is_geo_mean {
-                        bootstrap_ci_with_aggregator(scores, boot_config, |sample| {
-                            (sample.iter().sum::<f64>() / sample.len() as f64).exp()
-                        })
-                    } else {
-                        bootstrap_mean_ci(scores, boot_config)
-                    }
-                } else {
-                    None
-                };
-
-                summary_results.push(SummaryEvaluation {
-                    name,
-                    value: val,
-                    format: m.format(),
-                    ci,
-                });
-            }
-        }
-    }
+    let summary_results = if config.summary_flag && num_queries_evaluated > 0 {
+        build_summaries(
+            measures,
+            running_totals,
+            num_queries_evaluated,
+            &query_scores_per_measure,
+            ci_config,
+        )
+    } else {
+        Vec::new()
+    };
 
     EvaluationOutput {
         query_results,
@@ -268,44 +242,18 @@ pub fn evaluate_run_jg(
         }
     }
 
-    let mut summary_results = Vec::new();
     let total_qrels_queries = qrels.queries.len();
-
-    if config.summary_flag && num_queries_evaluated > 0 {
-        for (m_idx, m) in measures.iter().enumerate() {
-            if !m.is_summary_enabled() {
-                continue;
-            }
-            let mut totals = running_totals[m_idx].clone();
-            m.average(&mut totals, num_queries_evaluated);
-
-            let sub_names = m.sub_metrics();
-            for (sub_idx, val) in totals.into_iter().enumerate() {
-                let name = sub_names[sub_idx].clone();
-
-                let ci = if let (Some(boot_config), ValueFormat::Float) = (ci_config, m.format()) {
-                    let scores = &query_scores_per_measure[m_idx][sub_idx];
-                    let is_geo_mean = m.name() == "gm_map" || m.name() == "gm_bpref";
-                    if is_geo_mean {
-                        bootstrap_ci_with_aggregator(scores, boot_config, |sample| {
-                            (sample.iter().sum::<f64>() / sample.len() as f64).exp()
-                        })
-                    } else {
-                        bootstrap_mean_ci(scores, boot_config)
-                    }
-                } else {
-                    None
-                };
-
-                summary_results.push(SummaryEvaluation {
-                    name,
-                    value: val,
-                    format: m.format(),
-                    ci,
-                });
-            }
-        }
-    }
+    let summary_results = if config.summary_flag && num_queries_evaluated > 0 {
+        build_summaries(
+            measures,
+            running_totals,
+            num_queries_evaluated,
+            &query_scores_per_measure,
+            ci_config,
+        )
+    } else {
+        Vec::new()
+    };
 
     EvaluationOutput {
         query_results,
@@ -314,6 +262,44 @@ pub fn evaluate_run_jg(
         total_qrels_queries,
         missing_qids,
     }
+}
+
+fn build_summaries(
+    measures: &[Box<dyn Measure>],
+    running_totals: Vec<Vec<MetricValue>>,
+    num_queries: usize,
+    query_scores: &[Vec<Vec<f64>>],
+    ci_config: Option<&BootstrapConfig>,
+) -> Vec<SummaryEvaluation> {
+    let mut summaries = Vec::new();
+    for (m_idx, (measure, mut totals)) in measures.iter().zip(running_totals).enumerate() {
+        if !measure.is_summary_enabled() {
+            continue;
+        }
+
+        let aggregation = measure.aggregation();
+        aggregation.finalize(&mut totals, num_queries);
+        let format = measure.format();
+        let bootstrap = ci_config.filter(|_| {
+            format == ValueFormat::Float && aggregation != Aggregation::Passthrough
+        });
+
+        for (sub_idx, (name, value)) in measure.sub_metrics().into_iter().zip(totals).enumerate() {
+            let ci = bootstrap.and_then(|config| {
+                let scores = &query_scores[m_idx][sub_idx];
+                bootstrap_ci_with_aggregator(scores, config, |sample| {
+                    aggregation.finish_float(sample.iter().sum(), sample.len())
+                })
+            });
+            summaries.push(SummaryEvaluation {
+                name,
+                value,
+                format,
+                ci,
+            });
+        }
+    }
+    summaries
 }
 
 #[cfg(test)]
@@ -325,6 +311,97 @@ mod tests {
     use crate::metrics::map::MapMeasure;
     use crate::metrics::map_avgjg::MapAvgjgMeasure;
     use crate::metrics::num_q::NumQMeasure;
+
+    // A name unknown to the engine must work with any declared aggregation.
+    struct Probe(Aggregation);
+
+    impl Measure for Probe {
+        fn name(&self) -> &'static str {
+            "probe"
+        }
+
+        fn short_description(&self) -> &'static str {
+            "Aggregation probe"
+        }
+
+        fn explanation(&self) -> &'static str {
+            self.short_description()
+        }
+
+        fn format(&self) -> ValueFormat {
+            ValueFormat::Float
+        }
+
+        fn eval_type(&self) -> crate::metrics::EvaluationType {
+            crate::metrics::EvaluationType::Standard
+        }
+
+        fn sub_metrics(&self) -> Vec<String> {
+            vec![self.name().into()]
+        }
+
+        fn initial_values(&self) -> Vec<MetricValue> {
+            vec![MetricValue::Float(0.0)]
+        }
+
+        fn calc(&self, _: &EvalConfig, state: &EvalState) -> Vec<MetricValue> {
+            let topic = state.get_standard().unwrap();
+            vec![MetricValue::Float(topic.num_rel as f64)]
+        }
+
+        fn aggregation(&self) -> Aggregation {
+            self.0
+        }
+    }
+
+    #[test]
+    fn declared_aggregation_controls_summary_and_resampling() {
+        let qrels = three_topic_qrels();
+        let run = RunData {
+            run_id: "r".into(),
+            queries: vec![],
+            comments: vec![],
+        };
+        let config = EvalConfig {
+            average_complete_flag: true,
+            ..Default::default()
+        };
+        let boot = BootstrapConfig {
+            seed: Some(42),
+            ..Default::default()
+        };
+
+        // The three topics have 1, 2 and 1 relevant documents respectively.
+        // For the geometric strategy these contributions represent log scores.
+        let scores = [1.0, 2.0, 1.0];
+        for strategy in [
+            Aggregation::Mean,
+            Aggregation::GeometricMeanFromLogs,
+            Aggregation::Sum,
+            Aggregation::Passthrough,
+        ] {
+            let measures: Vec<Box<dyn Measure>> = vec![Box::new(Probe(strategy))];
+            let out = evaluate_run(&qrels, &run, &measures, &config, Some(&boot));
+            let summary = &out.summary_results[0];
+            let expected = match strategy {
+                Aggregation::Mean => 4.0 / 3.0,
+                Aggregation::GeometricMeanFromLogs => (4.0_f64 / 3.0).exp(),
+                Aggregation::Sum | Aggregation::Passthrough => 4.0,
+            };
+            assert_eq!(summary.value, MetricValue::Float(expected));
+            let expected_ci = match strategy {
+                Aggregation::Mean => crate::eval::bootstrap::bootstrap_mean_ci(&scores, &boot),
+                Aggregation::GeometricMeanFromLogs => {
+                    bootstrap_ci_with_aggregator(&scores, &boot, |s| {
+                        (s.iter().sum::<f64>() / s.len() as f64).exp()
+                    })
+                }
+                Aggregation::Sum => bootstrap_ci_with_aggregator(&scores, &boot, |s| s.iter().sum()),
+                Aggregation::Passthrough => None,
+            };
+            assert_eq!(summary.ci, expected_ci);
+        }
+    }
 
     fn three_topic_qrels() -> QrelsData {
         QrelsData {
@@ -387,15 +464,25 @@ mod tests {
 
         let mut config = EvalConfig::default();
         config.average_complete_flag = true;
-        let out = evaluate_run(&qrels, &run, &measures, &config, None);
+        let boot = BootstrapConfig {
+            seed: Some(42),
+            ..Default::default()
+        };
+        let out = evaluate_run(&qrels, &run, &measures, &config, Some(&boot));
 
         assert_eq!(out.num_queries_evaluated, 3);
         assert_eq!(out.total_qrels_queries, 3);
         assert_eq!(summary_value(&out, "num_q"), &MetricValue::Integer(3));
 
         let expected_gm = ((1.0_f64.ln() + 0.5_f64.ln() + 1e-5_f64.ln()) / 3.0).exp();
+        let logs = [1.0_f64.ln(), 0.5_f64.ln(), 1e-5_f64.ln()];
+        let expected_ci = bootstrap_ci_with_aggregator(&logs, &boot, |sample| {
+            (sample.iter().sum::<f64>() / sample.len() as f64).exp()
+        });
         for name in ["gm_map", "gm_bpref"] {
-            if let MetricValue::Float(v) = summary_value(&out, name) {
+            let summary = out.summary_results.iter().find(|s| s.name == name).unwrap();
+            assert_eq!(summary.ci, expected_ci);
+            if let MetricValue::Float(v) = &summary.value {
                 assert!(
                     (v - expected_gm).abs() < 1e-9,
                     "{} expected {}, got {}",
@@ -489,7 +576,16 @@ mod tests {
 
         let mut config = EvalConfig::default();
         config.average_complete_flag = true;
-        let out = evaluate_run_jg(&qrels, &run, &measures, &config, None);
+        let boot = BootstrapConfig {
+            seed: Some(42),
+            ..Default::default()
+        };
+        let out = evaluate_run_jg(&qrels, &run, &measures, &config, Some(&boot));
+        assert!(out.summary_results[0].ci.is_none());
+        assert_eq!(
+            out.summary_results[1].ci,
+            crate::eval::bootstrap::bootstrap_mean_ci(&[1.0, 0.0], &boot)
+        );
         assert_eq!(out.num_queries_evaluated, 2);
         assert_eq!(summary_value(&out, "num_q"), &MetricValue::Integer(2));
         if let MetricValue::Float(v) = summary_value(&out, "map_avgjg") {
