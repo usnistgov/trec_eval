@@ -79,7 +79,7 @@ mod tests {
         for _ in 0..3 {
             measure.accumulate(&actual, &mut totals);
         }
-        measure.average(&mut totals, 3);
+        measure.aggregation().finalize(&mut totals, 3);
         assert_eq!(totals, vec![MetricValue::Integer(3)]);
     }
 }

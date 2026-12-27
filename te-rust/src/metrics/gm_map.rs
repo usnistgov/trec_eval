@@ -1,4 +1,6 @@
-use crate::metrics::{EvalConfig, EvalState, EvaluationType, Measure, MetricValue, ValueFormat};
+use crate::metrics::{
+    Aggregation, EvalConfig, EvalState, EvaluationType, Measure, MetricValue, ValueFormat,
+};
 
 pub struct GMMapMeasure;
 
@@ -70,14 +72,8 @@ impl Measure for GMMapMeasure {
         }
     }
 
-    fn average(&self, running_totals: &mut [MetricValue], num_queries: usize) {
-        if num_queries > 0 {
-            for total in running_totals.iter_mut() {
-                if let MetricValue::Float(t) = total {
-                    *t = (*t / num_queries as f64).exp();
-                }
-            }
-        }
+    fn aggregation(&self) -> Aggregation {
+        Aggregation::GeometricMeanFromLogs
     }
 }
 
@@ -128,7 +124,7 @@ mod tests {
             let scores = measure.calc(&config, &EvalState::Standard(state));
             measure.accumulate(&scores, &mut totals);
         }
-        measure.average(&mut totals, 3);
+        measure.aggregation().finalize(&mut totals, 3);
         let expected = ((1.0_f64.ln() + 0.5_f64.ln() + 1e-5_f64.ln()) / 3.0).exp();
         if let MetricValue::Float(v) = totals[0] {
             assert!((v - expected).abs() < 1e-9);
@@ -137,7 +133,7 @@ mod tests {
         }
 
         let mut empty_totals = measure.initial_values();
-        measure.average(&mut empty_totals, 0);
+        measure.aggregation().finalize(&mut empty_totals, 0);
         assert_eq!(empty_totals, vec![MetricValue::Float(0.0)]);
     }
 }
