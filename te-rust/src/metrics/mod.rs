@@ -66,6 +66,42 @@ pub enum MetricValue {
     Str(String),
 }
 
+/// How a measure combines its per-topic contributions across topics.
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+pub enum Aggregation {
+    /// Arithmetic mean of floating-point scores.
+    Mean,
+    /// Each contribution is already the natural log of a floored score.
+    GeometricMeanFromLogs,
+    /// Keep the sum, e.g. a document count.
+    Sum,
+    /// Keep the accumulated value without resampling, e.g. a run ID.
+    Passthrough,
+}
+
+impl Aggregation {
+    /// Finish a floating-point total for either the full run or a bootstrap sample.
+    pub(crate) fn finish_float(self, total: f64, count: usize) -> f64 {
+        if count == 0 {
+            return total;
+        }
+        match self {
+            Self::Mean => total / count as f64,
+            Self::GeometricMeanFromLogs => (total / count as f64).exp(),
+            Self::Sum | Self::Passthrough => total,
+        }
+    }
+
+    /// Finalize all sub-metrics. Integer counts and strings are already final.
+    pub fn finalize(self, totals: &mut [MetricValue], count: usize) {
+        for total in totals {
+            if let MetricValue::Float(value) = total {
+                *value = self.finish_float(*value, count);
+            }
+        }
+    }
+}
+
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub enum EvaluationType {
     Standard,
@@ -173,17 +209,12 @@ pub trait Measure: Send + Sync {
         }
     }
 
-    /// Calculate the final summary score from the accumulated totals across `num_queries` evaluated topics.
-    /// Defaults to arithmetic mean for floats; integer counts (sums) and strings are left unchanged.
-    fn average(&self, running_totals: &mut [MetricValue], num_queries: usize) {
-        if num_queries > 0 {
-            for total in running_totals.iter_mut() {
-                if let MetricValue::Float(t) = total {
-                    *t /= num_queries as f64;
-                }
-            }
+    /// Declare one rule for both the summary and bootstrap replicates.
+    fn aggregation(&self) -> Aggregation {
+        match self.format() {
+            ValueFormat::Float => Aggregation::Mean,
+            ValueFormat::Integer => Aggregation::Sum,
+            ValueFormat::Str | ValueFormat::QuotedStr => Aggregation::Passthrough,
         }
     }
 }
-
-
