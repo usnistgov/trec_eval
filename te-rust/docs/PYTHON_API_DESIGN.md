@@ -616,9 +616,9 @@ ISSUES.md entry where applicable.
 
 ### 14.2 Custom-measure `aggregate()` default bypasses centralized averaging
 - **Where**: §9.1 `aggregate()` defaults to arithmetic mean.
-- **Reality**: The `Measure` trait already centralizes averaging (`Measure::average`), including the
-  `-c` / `average_complete_flag` denominator switch (divide by `total_qrels_queries`) and
-  geometric-mean measures (`gm_map`, `gm_bpref`). Related: ISSUES.md **#14**.
+- **Reality**: The Rust harness uses `Measure::aggregation` for summaries and bootstrap
+  intervals, including geometric means (`gm_map`, `gm_bpref`). Under `-c` it evaluates
+  missing topics with empty rankings, so they count toward the denominator.
 - **Decision needed**: Custom Python measures must plug into the existing averaging contract (honor
   `-c`, allow non-arithmetic aggregation) rather than defining a parallel default.
 

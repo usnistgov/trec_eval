@@ -329,21 +329,39 @@ pub trait Measure: Send + Sync {
         }
     }
 
-    /// Calculate the final summary score from the accumulated totals across `num_queries` evaluated topics.
-    /// By default, divides double-precision running totals by `num_queries`; integer counts (sums)
-    /// and strings are left unchanged. The evaluation harness handles `-c` (`average_complete_flag`)
-    /// by including all qrels topics in the evaluation loop and passing the evaluated topic count.
-    fn average(&self, running_totals: &mut [MetricValue], num_queries: usize) {
-        if num_queries > 0 {
-            for total in running_totals.iter_mut() {
-                if let MetricValue::Float(t) = total {
-                    *t /= num_queries as f64;
-                }
-            }
+    /// One rule for the summary and each bootstrap replicate.
+    fn aggregation(&self) -> Aggregation {
+        match self.format() {
+            ValueFormat::Float => Aggregation::Mean,
+            ValueFormat::Integer => Aggregation::Sum,
+            ValueFormat::Str | ValueFormat::QuotedStr => Aggregation::Passthrough,
         }
     }
 }
 ```
+
+### Summary and bootstrap aggregation (#210)
+
+Each measure declares how the harness should finish its accumulated values.
+This replaces the Rust trait's `average` hook. A measure that previously
+overrode that hook should select a strategy in `aggregation()`. The standard
+and judgment-group evaluators share a summary builder. It applies the same
+rule to the running total and to the sum of each resampled topic vector.
+Both paths use the number of topics actually included, including empty
+rankings under `-c`. No topics means no summary.
+
+| Strategy | Query contribution | Summary and bootstrap replicate |
+| --- | --- | --- |
+| Mean | score | sum divided by topic count |
+| GeometricMeanFromLogs | natural log of the floored score | exponential of the arithmetic mean of the logs |
+| Sum | count or score | unchanged sum |
+| Passthrough | measure-specific value such as the run ID | accumulated value without a confidence interval |
+
+Only floating-point summaries receive intervals. Keeping the existing log
+contributions for `gm_map` and `gm_bpref` preserves the per-query Rust API,
+applies the floor once and avoids repeating logarithms during resampling.
+The harness does not need measure names. Adding a new rule requires defining
+its behavior for both the original topics and resamples in one place.
 
 ---
 
@@ -385,13 +403,13 @@ Here is the exact mathematical implementation design for some of the most critic
     *   `num_rel`: returns `MetricValue::Integer(state.num_rel as i64)`.
     *   `num_rel_ret`: returns `MetricValue::Integer(state.num_rel_ret as i64)`.
 *   **Accumulate**: Standard sum of query values.
-*   **Average**: Overridden to be a **no-op** (so summary totals represent the sum of all queries, rather than their mean).
+*   **Aggregation**: Integer measures inherit `Sum` and retain the total across queries.
 
 ### 5.5 String-Valued Metrics (`runid`, `relstring`)
 *   **`runid`**:
     *   **Format**: `ValueFormat::Str`
     *   **Query Calculation**: Returns `MetricValue::Str(state.run_id.clone())`.
-    *   **Accumulate & Average**: No-ops. At the summary level, prints the run ID of the evaluated run.
+    *   **Aggregation**: `accumulate` keeps the first nonempty run ID. `Passthrough` preserves it for the summary.
 *   **`relstring`**:
     *   **Format**: `ValueFormat::QuotedStr` (prints wrapped in single quotes).
     *   **Query Calculation**: Returns a string representation of the relevance level of the top $N$ retrieved docs. For each rank up to $N$:
@@ -400,7 +418,7 @@ Here is the exact mathematical implementation design for some of the most critic
         *   Else if `rel == -1` (nonpool), append `-`.
         *   Else if `rel == -2` (unjudged in pool), append `.`.
         *   Else, append `<`.
-    *   **Accumulate & Average**: No-ops (not printed at the summary level).
+    *   **Aggregation**: Query output only. The summary is disabled.
 
 
 ---
